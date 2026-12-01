@@ -9,6 +9,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:larg_editor/component/alert_dialog_basic.dart';
 import 'package:larg_editor/component/engine.dart';
+import 'package:larg_editor/engine/judge.dart';
 import 'package:larg_editor/engine/pack_doctor.dart' as doctor;
 import 'package:larg_editor/engine/package_io.dart';
 import 'package:larg_editor/i18n/i18n.dart';
@@ -623,11 +624,68 @@ class _EditorPageState extends State<EditorPage>
     await openScriptImport(context, _pack);
   }
 
+  /// 本包里需要 AI 判定的校验 id（导出网页版时这些题无法判定）。
+  List<String> _aiCheckIds() {
+    final out = <String>[];
+    for (final c in _pack.checks) {
+      final engine = Check(
+        id: c.id,
+        type: c.type,
+        verify: c.verify,
+        params: c.params,
+      );
+      if (LocalJudge.requiresAi(engine)) out.add(c.id);
+    }
+    return out;
+  }
+
   Future<void> _exportWeb() async {
     if (_pack.stages.isEmpty) {
       _snack(t('editor.preview.empty'));
       return;
     }
+    final aiIds = _aiCheckIds();
+    if (aiIds.isNotEmpty) {
+      final ack = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          icon: const Icon(Icons.warning_amber_rounded),
+          title: Text(t('editor.webExport.aiTitle')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                t('editor.webExport.aiBody', args: {
+                  'n': aiIds.length,
+                  'ids': aiIds.join('、'),
+                }),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                t('editor.webExport.aiNote'),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Theme.of(ctx).colorScheme.outline,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(t('common.cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(t('editor.webExport.aiConfirm')),
+            ),
+          ],
+        ),
+      );
+      if (ack != true) return;
+    }
+    if (!mounted) return;
     final go = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(

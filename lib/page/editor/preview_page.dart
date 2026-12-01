@@ -1,7 +1,12 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:larg_editor/component/engine.dart';
 import 'package:larg_editor/component/fx_player.dart';
 import 'package:larg_editor/component/media_preview_dialog.dart';
+import 'package:larg_editor/engine/model/save_state.dart';
 import 'package:larg_editor/i18n/i18n.dart';
 import 'package:larg_editor/model/check_ai_config.dart';
 import 'package:larg_editor/page/editor/editor_media.dart';
@@ -42,6 +47,21 @@ class _EditorPreviewPageState extends State<EditorPreviewPage> {
   bool _editing = false;
   late Map<String, int> _values;
 
+  /// 已通过的校验 id：存档用，也用于「同一题不重复发奖」。
+  final Set<String> _passedChecks = {};
+
+  void _snack(String msg, {bool error = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(msg),
+          backgroundColor: error ? Theme.of(context).colorScheme.error : null,
+        ),
+      );
+  }
+
   EditablePack get _pack => widget.pack;
 
   EditableStage? get _stage =>
@@ -80,9 +100,103 @@ class _EditorPreviewPageState extends State<EditorPreviewPage> {
 
   void _reset() {
     _values = {for (final item in _pack.items) item.id: item.initial};
+    _passedChecks.clear();
     _stageIndex = 0;
     _lineIndex = 0;
     _ended = false;
+  }
+
+  /// 当前包的存档标识：优先 basicInfo.Id，缺省用包名。
+  String get _packageId {
+    final id = _pack.manifest.id.trim();
+    return id.isNotEmpty ? id : _pack.name;
+  }
+
+  /// 把当前进度写成存档并导出为 JSON 文件。
+  Future<void> _saveGame() async {
+    final stage = _stage;
+    if (stage == null) return;
+    final line = _lineIndex < stage.lines.length
+        ? stage.lines[_lineIndex]
+        : null;
+    final state = SaveState(
+      packageId: _packageId,
+      stageId: stage.id,
+      lineId: line?.id ?? '',
+      ended: _ended,
+      values: Map<String, int>.from(_values),
+      passedChecks: _passedChecks.toList(),
+      savedAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    try {
+      final json = const JsonEncoder.withIndent('  ').convert(state.toJson());
+      final saved = await FilePicker.platform.saveFile(
+        dialogTitle: t('editor.preview.save'),
+        fileName: '$_packageId-存档.json',
+        bytes: utf8.encode(json),
+      );
+      if (!mounted) return;
+      if (saved != null) _snack(t('editor.preview.saved'));
+    } catch (e) {
+      if (mounted) _snack('$e', error: true);
+    }
+  }
+
+  /// 读入存档并恢复到对应进度。
+  Future<void> _loadGame() async {
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        dialogTitle: t('editor.preview.load'),
+        type: FileType.any,
+        withData: true,
+      );
+      final file = picked?.files.single;
+      if (file == null) return;
+      var bytes = file.bytes;
+      if (bytes == null && file.path != null) {
+        bytes = await File(file.path!).readAsBytes();
+      }
+      if (bytes == null) {
+        if (mounted) _snack('读不到存档文件', error: true);
+        return;
+      }
+      final raw = jsonDecode(utf8.decode(bytes));
+      if (raw is! Map<String, dynamic>) {
+        if (mounted) _snack('存档格式不对', error: true);
+        return;
+      }
+      final state = SaveState.fromJson(raw);
+      final reason = state.mismatchReason(
+        currentPackageId: _packageId,
+        currentStageIds: {for (final s in _pack.stages) s.id},
+      );
+      if (reason != null) {
+        if (mounted) _snack(reason, error: true);
+        return;
+      }
+      final stageIdx = _pack.stages.indexWhere((s) => s.id == state.stageId);
+      final stage = _pack.stages[stageIdx];
+      var lineIdx = state.lineId.isEmpty
+          ? stage.lines.length
+          : stage.lines.indexWhere((l) => l.id == state.lineId);
+      if (lineIdx < 0) lineIdx = stage.lines.length;
+      if (!mounted) return;
+      setState(() {
+        _values = {
+          for (final item in _pack.items) item.id: item.initial,
+          ...state.values,
+        };
+        _passedChecks
+          ..clear()
+          ..addAll(state.passedChecks);
+        _stageIndex = stageIdx;
+        _lineIndex = lineIdx;
+        _ended = state.ended;
+      });
+      _snack(t('editor.preview.loaded'));
+    } catch (e) {
+      if (mounted) _snack('读档失败：$e', error: true);
+    }
   }
 
   bool get _atChoices {
@@ -137,6 +251,7 @@ class _EditorPreviewPageState extends State<EditorPreviewPage> {
         ),
       );
       if (passed != true) return;
+      _passedChecks.add(checkId);
     }
     if (!mounted) return;
     for (final entry in cp.grant.entries) {
@@ -325,6 +440,16 @@ class _EditorPreviewPageState extends State<EditorPreviewPage> {
         ],
       ),
       actions: [
+        IconButton(
+          tooltip: t('editor.preview.save'),
+          onPressed: _saveGame,
+          icon: const Icon(Icons.save_alt),
+        ),
+        IconButton(
+          tooltip: t('editor.preview.load'),
+          onPressed: _loadGame,
+          icon: const Icon(Icons.folder_open_outlined),
+        ),
         IconButton(
           tooltip: _editing
               ? t('editor.preview.editDone')
