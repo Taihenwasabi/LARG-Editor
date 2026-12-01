@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:larg_editor/engine/judge.dart';
 import 'package:larg_editor/i18n/i18n.dart';
 import 'package:larg_editor/page/editor/editor_models.dart';
 
@@ -30,6 +31,8 @@ String buildStandaloneHtml(EditablePack pack) {
     'submit': t('web.labels.submit'),
     'answerHint': t('web.labels.answerHint'),
     'aiOffline': t('web.labels.aiOffline'),
+    'aiUnsupported': t('web.labels.aiUnsupported'),
+    'noAnswer': t('web.labels.noAnswer'),
     'wrong': t('web.labels.wrong'),
     'conditionFail': t('web.labels.conditionFail'),
     'chooseFiles': t('web.labels.chooseFiles'),
@@ -47,6 +50,10 @@ String buildStandaloneHtml(EditablePack pack) {
       'files': files,
       'media': media,
       'labels': labels,
+      'rules': <String, dynamic>{
+        'ignoreCase': JudgeRules.textAnswerIgnoreCase,
+        'defaultMedia': JudgeRules.defaultRequiredMedia,
+      },
     }),
   );
   return _template
@@ -196,6 +203,16 @@ var COND_RE=/^\s*([^\s<>=!]+)\s*(>=|<=|==|!=|>|<|=)?\s*(-?\d+)?\s*$/;
 
 function el(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;}
 function txt(v){return v==null?'':String(v);}
+var RULES=DATA.rules||{};
+function normText(v){var s=txt(v).trim();return RULES.ignoreCase===false?s:s.toLowerCase();}
+function requiredMediaOf(params){
+  params=params||{};
+  var raw=params.submit_need;
+  if(raw!=null){var v=Number(raw);if(!isNaN(v))return Math.max(0,Math.min(99,Math.trunc(v)));}
+  var rc=Number(params.requireCount);
+  if(!isNaN(rc)&&rc>0)return Math.min(99,Math.trunc(rc));
+  return RULES.defaultMedia==null?1:RULES.defaultMedia;
+}
 function fileBase(rel){var parts=txt(rel).split('/');return parts[parts.length-1].replace(/\.json$/i,'');}
 function leadingNumber(name){var m=/^(\d+)/.exec(txt(name));return m?parseInt(m[1],10):0;}
 
@@ -453,36 +470,27 @@ function openCheckPanel(cp){
   if(type==='text_answer'){
     var aiOn=!!String(params.ai_criteria||'').trim()||((params.ai_points||[]).length>0);
     var needText=params.need_text!==false;
+    var expected=txt(params.answer).trim();
     var input=el('input','field');
     input.type='text';
     input.autocomplete='off';
     input.placeholder=LABELS.answerHint||'';
     panel.appendChild(input);
-    if(aiOn)panel.appendChild(el('p',null,LABELS.aiOffline||''));
     panel.appendChild(err);
     var row1=closeRow();
     var submit1=el('button','btn',LABELS.submit||'');
     submit1.type='button';
     submit1.addEventListener('click',function(ev){
       ev.stopPropagation();
-      if(aiOn){
-        if(!needText||input.value.trim()){finishCheck(cp);}
-        else{err.textContent=LABELS.wrong||'';input.focus();}
-        return;
-      }
-      var expected=txt(params.answer).trim();
-      if(expected&&input.value.trim()===expected){finishCheck(cp);}
+      if(aiOn){err.textContent=LABELS.aiUnsupported||'';return;}
+      if(!expected){err.textContent=LABELS.noAnswer||'';return;}
+      if(normText(input.value)===normText(expected)){finishCheck(cp);}
       else{err.textContent=LABELS.wrong||'';input.focus();}
     });
     input.addEventListener('keydown',function(ev){if(ev.key==='Enter'){ev.preventDefault();submit1.click();}});
     row1.appendChild(submit1);
   }else if(type==='photo_submit'||type==='media_submit'){
-    var required=1;
-    var needRaw=(params.submit_need!=null)?params.submit_need:params.requireCount;
-    if(needRaw!=null){
-      var rn=Number(needRaw);
-      if(!isNaN(rn))required=Math.trunc(rn);
-    }
+    var required=requiredMediaOf(params);
     var fileBox=el('label','filebox',LABELS.chooseFiles||'');
     var fileInput=el('input','hiddenfile');
     fileInput.type='file';

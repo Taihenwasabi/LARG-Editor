@@ -1,4 +1,5 @@
-﻿import 'package:larg_editor/engine/model/check.dart';
+import 'package:larg_editor/engine/judge.dart';
+import 'package:larg_editor/engine/model/check.dart';
 import 'package:larg_editor/model/game_item.dart';
 
 class AiSendItemConfig {
@@ -61,7 +62,9 @@ class SubmitRequirement {
 }
 
 extension CheckAiConfig on Check {
-  bool get aiEnabled => aiCriteria.isNotEmpty || aiPoints.isNotEmpty;
+  /// 是否需要 AI 判定。规则权威在引擎的 [LocalJudge]，这里只做转发，
+  /// 避免编辑器与导出各判一遍导致行为分叉。
+  bool get aiEnabled => LocalJudge.requiresAi(this);
 
   String get aiCriteria => (params['ai_criteria'] ?? '').toString().trim();
 

@@ -4,6 +4,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:larg_editor/engine/judge.dart';
 import 'package:larg_editor/engine/model/check.dart';
 import 'package:larg_editor/model/check_ai_config.dart';
 import 'package:larg_editor/page/editor/editor_models.dart';
@@ -114,26 +115,49 @@ class _SubmitPanelState extends State<SubmitPanel> {
   }
 
   SubmitOutcome _localJudge(String answer) {
-    final spec = _engineCheck.submitRequirement;
-    if (spec.need > 0 && _pickedMedia.length < spec.need) {
-      return SubmitOutcome(
-        passed: false,
-        message: '需要提交 ${spec.need} 个素材，当前已选 ${_pickedMedia.length} 个',
-      );
-    }
-    if (widget.check.type == 'text_answer') {
-      final expected = (widget.check.params['answer'] ?? '').toString().trim();
-      if (expected.isNotEmpty) {
-        final ok = answer.toLowerCase() == expected.toLowerCase();
+    final result = LocalJudge.evaluate(
+      _engineCheck,
+      input: JudgeInput(
+        text: answer,
+        mediaKinds: [for (final p in _pickedMedia) _kindOf(p)],
+      ),
+    );
+    switch (result.verdict) {
+      case JudgeVerdict.pass:
+        return const SubmitOutcome(passed: true, message: '通过');
+      case JudgeVerdict.unsupported:
+        return SubmitOutcome(passed: false, message: result.reason);
+      case JudgeVerdict.fail:
         return SubmitOutcome(
-          passed: ok,
-          message: ok
-              ? '通过'
-              : (_engineCheck.failText.isEmpty ? '答案不对，再想想' : _engineCheck.failText),
+          passed: false,
+          message: result.reason.isEmpty ? '这次没有通过' : result.reason,
         );
-      }
     }
-    return const SubmitOutcome(passed: true, message: '通过');
+  }
+
+  static String _kindOf(String path) {
+    final lower = path.toLowerCase();
+    if (lower.endsWith('.png') ||
+        lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.webp') ||
+        lower.endsWith('.gif')) {
+      return 'image';
+    }
+    if (lower.endsWith('.wav') ||
+        lower.endsWith('.mp3') ||
+        lower.endsWith('.m4a') ||
+        lower.endsWith('.aac') ||
+        lower.endsWith('.ogg')) {
+      return 'audio';
+    }
+    if (lower.endsWith('.mp4') ||
+        lower.endsWith('.mov') ||
+        lower.endsWith('.webm') ||
+        lower.endsWith('.m4v')) {
+      return 'video';
+    }
+    return 'text';
   }
 
   @override

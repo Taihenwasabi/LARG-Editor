@@ -265,7 +265,38 @@
 
 ## 7. 判定与状态（运行时约定）
 
-供各端实现对齐，编辑器也要能正确预览：
+供各端实现对齐，编辑器也要能正确预览。
+
+### 7.0 规则权威
+
+**本地判定的唯一实现是 `lib/engine/judge.dart` 的 `LocalJudge`。**
+其它端（导出网页版、玩家端、3DS）只允许「调用它」或「照抄它的规则」，
+不允许自创；规则常量集中在 `JudgeRules`，导出网页会把常量注入页面，
+因此改一处即改全端。
+
+导出网页版需要在 JS 里重写逻辑（不能直接跑 Dart），它与引擎的对应关系是：
+`normText()` ↔ `JudgeRules.normalizeText`、`requiredMediaOf()` ↔
+`LocalJudge.requiredMedia`，并由 `test/judge_test.dart` 断言两边一致。
+
+### 7.1 文本题（`text_answer`）
+
+- 比较前先 `trim`；`JudgeRules.textAnswerIgnoreCase = true` 时**忽略大小写**。
+- `need_text` 缺省为真；为真时空答案不通过。
+- `answer` 为空 = **包错误**，判为不通过，绝不能当成自动放行。
+
+### 7.2 素材题（`photo_submit` / `media_submit`）
+
+- 需要的数量：`submit_need` 优先；否则 `requireCount`（>0 时）；都没有则 1。
+  `submit_need: 0` 表示明确不需要素材。
+- `photo_submit` 只接受图片；`media_submit` 接受图片 / 音频 / 视频。
+
+### 7.3 AI 题
+
+- 只要 `ai_criteria` 或 `ai_points` 非空，该检查点就走 AI 判定。
+- **不支持 AI 的端（如导出网页版）必须明确告知并判为不通过**，
+  不得按「本地没有答案」直接放行 —— 那等于把未判定伪装成答对。
+
+### 7.4 状态
 
 - **积分**：只有节点被判「通过」才计入 `reward`。
 - **物品**：`grant` 在通过时发放；负数扣减。同一节点重复通过**不重复发放**。
