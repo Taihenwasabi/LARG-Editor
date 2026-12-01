@@ -12,6 +12,7 @@ import 'package:larg_editor/component/engine.dart';
 import 'package:larg_editor/engine/judge.dart';
 import 'package:larg_editor/engine/pack_doctor.dart' as doctor;
 import 'package:larg_editor/engine/package_io.dart';
+import 'package:larg_editor/engine/playthrough.dart';
 import 'package:larg_editor/i18n/i18n.dart';
 import 'package:larg_editor/component/labeled_field.dart';
 import 'package:larg_editor/page/editor/card_tree.dart';
@@ -24,6 +25,8 @@ import 'package:larg_editor/page/editor/media_tab.dart';
 import 'package:larg_editor/page/editor/preview_page.dart';
 import 'package:larg_editor/page/editor/script_import.dart';
 import 'package:larg_editor/page/editor/script_text_page.dart';
+import 'package:larg_editor/page/editor/story_overview.dart';
+import 'package:larg_editor/theme/tokens.dart';
 import 'package:larg_editor/page/editor/stage_tab.dart';
 import 'package:larg_editor/page/settings/index.dart';
 import 'package:larg_editor/service/pack_dir_source.dart';
@@ -57,6 +60,9 @@ class _EditorPageState extends State<EditorPage>
 
   // 桌面工作台状态（手机模式不使用，但保留以便无缝切换）
   WorkbenchSection _section = WorkbenchSection.stage;
+
+  /// 关卡面板当前视图：false=卡片（改稿），true=俯瞰（只看结构）。
+  bool _stageGraph = false;
   int? _selectedStage;
   int? _selectedLine;
   int? _selectedCheckpoint;
@@ -359,18 +365,18 @@ class _EditorPageState extends State<EditorPage>
       final report = doctor.PackDoctor.inspect(engine.load(names.first));
       if (!mounted) return;
       if (!report.hasBlocking) {
-        _snack(t('doctor.pass'));
+        _snack(t('editor.doctor.pass'));
         return;
       }
       final lines = report.issues.map((e) {
         final body = e.source == null
             ? e.message
-            : '${e.message}\n${t('doctor.source').replaceAll('{file}', e.source!)}';
+            : '${e.message}\n${t('editor.doctor.source').replaceAll('{file}', e.source!)}';
         return '• $body';
       }).join('\n\n');
       await showAlertDialog(
         context: context,
-        title: t('doctor.fail').replaceAll('{n}', '${report.issues.length}'),
+        title: t('editor.doctor.fail').replaceAll('{n}', '${report.issues.length}'),
         content: SingleChildScrollView(child: Text(lines)),
       );
     } on PackageFormatException catch (e) {
@@ -794,23 +800,41 @@ class _EditorPageState extends State<EditorPage>
       case WorkbenchSection.info:
         return _responsive(ManifestTab(key: ValueKey('m$_packVersion'), pack: _pack));
       case WorkbenchSection.stage:
-        return CardTree(
-          pack: _pack,
-          selected: _selectedStage == null
-              ? null
-              : CardSelection(
-                  _selectedStage!,
-                  line: _selectedLine,
-                  checkpoint: _selectedCheckpoint,
-                ),
-          onSelect: (sel) => setState(() {
-            _selectedStage = sel.stage;
-            _selectedLine = sel.line;
-            _selectedCheckpoint = sel.checkpoint;
-          }),
-          issuesByFile: _issuesByFile,
-          onAddStage: _addStage,
-          onAddLineFor: _addLine,
+        return Column(
+          children: [
+            _stageViewBar(),
+            Expanded(
+              child: _stageGraph
+                  ? StoryOverview(
+                      pack: _pack,
+                      selectedStage: _selectedStage,
+                      onPick: (i) => setState(() {
+                        _stageGraph = false;
+                        _selectedStage = i;
+                        _selectedLine = null;
+                        _selectedCheckpoint = null;
+                      }),
+                    )
+                  : CardTree(
+                      pack: _pack,
+                      selected: _selectedStage == null
+                          ? null
+                          : CardSelection(
+                              _selectedStage!,
+                              line: _selectedLine,
+                              checkpoint: _selectedCheckpoint,
+                            ),
+                      onSelect: (sel) => setState(() {
+                        _selectedStage = sel.stage;
+                        _selectedLine = sel.line;
+                        _selectedCheckpoint = sel.checkpoint;
+                      }),
+                      issuesByFile: _issuesByFile,
+                      onAddStage: _addStage,
+                      onAddLineFor: _addLine,
+                    ),
+            ),
+          ],
         );
       case WorkbenchSection.item:
         return _responsive(ItemTab(key: ValueKey('i$_packVersion'), pack: _pack));
@@ -823,6 +847,80 @@ class _EditorPageState extends State<EditorPage>
       case WorkbenchSection.export:
         return _responsive(_exportPanel());
     }
+  }
+
+  /// 关卡面板顶部的视图切换：卡片（改稿）↔ 俯瞰（只看结构）。
+  Widget _stageViewBar() {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      height: 34,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      alignment: Alignment.centerLeft,
+      child: Row(
+        children: [
+          _stageViewChip(
+            icon: Icons.view_agenda_outlined,
+            label: t('editor.stage.cards'),
+            active: !_stageGraph,
+            onTap: () => setState(() => _stageGraph = false),
+          ),
+          const SizedBox(width: 6),
+          _stageViewChip(
+            icon: Icons.hub_outlined,
+            label: t('editor.play.overview'),
+            active: _stageGraph,
+            onTap: () => setState(() => _stageGraph = true),
+          ),
+          const Spacer(),
+          if (!_stageGraph)
+            IconButton(
+              tooltip: t('editor.stage.add'),
+              visualDensity: VisualDensity.compact,
+              onPressed: _addStage,
+              icon: Icon(Icons.add, size: 18, color: scheme.primary),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _stageViewChip({
+    required IconData icon,
+    required String label,
+    required bool active,
+    required VoidCallback onTap,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: active ? scheme.primaryContainer : Colors.transparent,
+      borderRadius: FiftyRadii.mdRadius,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: FiftyRadii.mdRadius,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 14,
+                color: active ? scheme.onPrimaryContainer : scheme.outline,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                  color: active ? scheme.onPrimaryContainer : scheme.outline,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   /// 编辑区（检查器）——卡片上放不下的深度字段，按选中对象切换形态。
@@ -913,13 +1011,9 @@ class _EditorPageState extends State<EditorPage>
   }
 
   Widget _stageInspector(EditableStage stage) {
-    final scheme = Theme.of(context).colorScheme;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       children: [
-        Text('${stage.id} · ${stage.fileName}',
-            style: TextStyle(fontSize: 12, color: scheme.primary)),
-        const SizedBox(height: 8),
         LabeledField(
           label: t('editor.line.background'),
           value: stage.background ?? '',
@@ -1044,13 +1138,14 @@ class _EditorPageState extends State<EditorPage>
     final zipBytes = _encodeZip();
     if (zipBytes == null) return const SizedBox.shrink();
     final report = _runDoctor(zipBytes);
+    final play = _runPlaythrough(zipBytes);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Text(
           report.hasBlocking
-              ? t('doctor.fail').replaceAll('{n}', '${report.issues.length}')
-              : t('doctor.pass'),
+              ? t('editor.doctor.fail').replaceAll('{n}', '${report.issues.length}')
+              : t('editor.doctor.pass'),
           style: TextStyle(color: report.hasBlocking ? Colors.red : Colors.green),
         ),
         const SizedBox(height: 8),
@@ -1059,8 +1154,60 @@ class _EditorPageState extends State<EditorPage>
             padding: const EdgeInsets.only(bottom: 6),
             child: Text('• ${issue.message}${issue.source == null ? '' : '（${issue.source}）'}'),
           ),
+        if (play != null) ...[
+          const Divider(height: 32),
+          Text(
+            t('editor.doctor.play.title'),
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            play.ok
+                ? t('editor.doctor.play.pass').replaceAll('{n}', '${play.reachableStageIds.length}')
+                : t('editor.doctor.play.fail').replaceAll('{n}', '${play.issues.length}'),
+            style: TextStyle(color: play.ok ? Colors.green : Colors.orange),
+          ),
+          if (!play.ok) ...[
+            const SizedBox(height: 8),
+            for (final issue in play.issues)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  '• ${_playIssueText(issue)}'
+                  '${issue.stageId.isEmpty ? '' : '（${issue.stageId}）'}',
+                ),
+              ),
+          ],
+        ],
       ],
     );
+  }
+
+  String _playIssueText(PlayIssue issue) => switch (issue.kind) {
+    PlayIssueKind.noStage => t('editor.doctor.play.noStage'),
+    PlayIssueKind.unreachableStage => t('editor.doctor.play.unreachable'),
+    PlayIssueKind.deadEnd => t('editor.doctor.play.deadEnd'),
+    PlayIssueKind.missingCheck => t('editor.doctor.play.missingCheck'),
+    PlayIssueKind.unknownJump => t('editor.doctor.play.unknownJump'),
+    PlayIssueKind.conditionNeverTrue => t('editor.doctor.play.conditionNeverTrue'),
+    PlayIssueKind.checkNeverPassable => t('editor.doctor.play.checkNeverPassable'),
+    PlayIssueKind.suspectedLoop => t('editor.doctor.play.loop'),
+    PlayIssueKind.emptyStage => t('editor.doctor.play.emptyStage'),
+  };
+
+  /// 自动试玩：让引擎把包里所有分支走一遍。失败返回 null（不阻断自检）。
+  PlaythroughReport? _runPlaythrough(Uint8List zipBytes) {
+    try {
+      final files = unpackZipBytes(zipBytes);
+      final source = MemoryPackageSource(root: 'memory', files: {'pack': files});
+      final engine = GameEngine(tokenProvider: InMemoryTokenProvider('play'))
+        ..useSource(source);
+      final names = engine.listPackages();
+      if (names.isEmpty) return null;
+      return PlaythroughAnalyzer.analyze(engine.load(names.first));
+    } catch (_) {
+      return null;
+    }
   }
 
   doctor.PackReport _runDoctor(Uint8List zipBytes) {
@@ -1288,7 +1435,7 @@ class _EditorPageState extends State<EditorPage>
               _menuItem('new', Icons.note_add_outlined, t('editor.new')),
               const PopupMenuDivider(),
               _menuItem('preview', Icons.play_circle_outline, t('editor.preview.title')),
-              _menuItem('doctor', Icons.health_and_safety_outlined, t('doctor.menu')),
+              _menuItem('doctor', Icons.health_and_safety_outlined, t('editor.doctor.menu')),
               _menuItem('script', Icons.article_outlined, t('editor.script.title')),
               _menuItem('scriptImport', Icons.text_snippet_outlined, t('editor.scriptImport.menu')),
               const PopupMenuDivider(),
@@ -1347,3 +1494,5 @@ class _EditorPageState extends State<EditorPage>
     );
   }
 }
+
+

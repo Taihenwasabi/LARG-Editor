@@ -161,7 +161,7 @@ class _StageNodeState extends State<_StageNode> {
                         borderRadius: FiftyRadii.fullRadius,
                       ),
                       child: Tooltip(
-                        message: t('doctor.fail').replaceAll(
+                        message: t('editor.doctor.fail').replaceAll(
                           '{n}',
                           '${widget.issueCount}',
                         ),

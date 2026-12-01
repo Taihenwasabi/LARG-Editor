@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -47,8 +48,50 @@ class _EditorPreviewPageState extends State<EditorPreviewPage> {
   bool _editing = false;
   late Map<String, int> _values;
 
+  /// 自动连播：按固定节奏一句句往后走，遇到选项或结局自动停。
+  bool _autoPlay = false;
+  Timer? _autoTimer;
+
+  /// 连播每句停留时长。
+  static const Duration _autoInterval = Duration(milliseconds: 1500);
+
   /// 已通过的校验 id：存档用，也用于「同一题不重复发奖」。
   final Set<String> _passedChecks = {};
+
+  /// 开/关自动连播。
+  void _toggleAutoPlay() {
+    setState(() => _autoPlay = !_autoPlay);
+    _autoTimer?.cancel();
+    if (!_autoPlay) return;
+    _autoTimer = Timer.periodic(_autoInterval, (_) => _autoTick());
+  }
+
+  void _autoTick() {
+    if (!mounted) return;
+    if (_ended || _atChoices) {
+      _stopAutoPlay();
+      return;
+    }
+    _advance();
+  }
+
+  /// 手动点屏幕推进时，顺手停掉连播（玩家接手了）。
+  void _manualAdvance() {
+    _stopAutoPlay();
+    _advance();
+  }
+
+  void _stopAutoPlay() {
+    _autoTimer?.cancel();
+    _autoTimer = null;
+    if (_autoPlay && mounted) setState(() => _autoPlay = false);
+  }
+
+  @override
+  void dispose() {
+    _autoTimer?.cancel();
+    super.dispose();
+  }
 
   void _snack(String msg, {bool error = false}) {
     if (!mounted) return;
@@ -354,7 +397,7 @@ class _EditorPreviewPageState extends State<EditorPreviewPage> {
           )
         : GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: _editing || _atChoices || _ended ? null : _advance,
+            onTap: _editing || _atChoices || _ended ? null : _manualAdvance,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -440,6 +483,15 @@ class _EditorPreviewPageState extends State<EditorPreviewPage> {
         ],
       ),
       actions: [
+        IconButton(
+          tooltip: _autoPlay
+              ? t('editor.preview.autoPlayStop')
+              : t('editor.preview.autoPlay'),
+          onPressed: _ended || _atChoices ? null : _toggleAutoPlay,
+          icon: Icon(
+            _autoPlay ? Icons.pause_circle_filled : Icons.play_circle_outline,
+          ),
+        ),
         IconButton(
           tooltip: t('editor.preview.save'),
           onPressed: _saveGame,
