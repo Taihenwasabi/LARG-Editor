@@ -29,6 +29,19 @@ jobs:
       - name: Pack doctor (engine self-check)
         run: dart run tool/verify_engine.dart
 
+      - name: Build miniprogram engine artifact
+        run: node tool/build_miniprogram_engine.js
+
+      - name: Smoke test miniprogram engine
+        run: node tool/smoke_miniprogram_engine.js
+
+      - name: Upload miniprogram engine artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: larg-engine-js
+          path: dist/miniprogram/engine.js
+          if-no-files-found: error
+
       - name: Build Windows release
         run: flutter build windows --release
 

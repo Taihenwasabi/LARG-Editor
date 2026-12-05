@@ -1,0 +1,224 @@
+/// 小程序桥：把引擎包成「一个 JSON 字符串进、一个 JSON 字符串出」的函数。
+///
+/// 由 `tool/build_miniprogram_engine.js` 用 `dart compile js` 编译；
+/// 产物挂到全局 `__LARG_HANDLER__(json) -> json`，小程序侧直接调用。
+///
+/// 约定：
+/// - 只走 JSON，不传对象，跨语言没有类型形状分歧；
+/// - 失败返回 `code` 枚举（可翻译）+ `reason`（给人看）；
+/// - 恢复状态一律走 `SessionRunner.restore`，桥里**不直接写 state 字段**。
+library;
+
+import 'dart:convert';
+import 'dart:js_interop';
+import 'dart:typed_data';
+
+import 'package:larg_editor/engine/model/save_state.dart';
+import 'package:larg_editor/engine/session_runner.dart';
+import 'package:larg_editor/engine/source/memory_package_source.dart';
+import 'package:larg_editor/engine/package_loader.dart';
+
+@JS('__LARG_HANDLER__')
+external set handler(JSFunction value);
+
+void main() {
+  handler = dispatch.toJS;
+}
+
+/// 错误码：小程序侧据此决定文案与重试策略。
+class BridgeError {
+  static const String packInvalid = 'PACK_INVALID';
+  static const String notLoaded = 'NOT_LOADED';
+  static const String badOp = 'BAD_OP';
+  static const String optionGone = 'OPTION_GONE';
+  static const String saveStageMissing = 'SAVE_STAGE_MISSING';
+  static const String internal = 'INTERNAL';
+}
+
+String _ok(Map<String, dynamic> extra) => jsonEncode({'ok': true, ...extra});
+
+String _fail(String code, String reason) =>
+    jsonEncode({'ok': false, 'code': code, 'reason': reason});
+
+String dispatch(String inputJson) {
+  try {
+    final input = jsonDecode(inputJson) as Map<String, dynamic>;
+    final op = input['op'] as String? ?? '';
+    final store = _StateStore.instance;
+
+    switch (op) {
+      case 'load':
+        final name = (input['packName'] ?? 'pack').toString();
+        final rawFiles = input['files'] as Map<String, dynamic>? ?? const {};
+        final files = <String, Uint8List>{};
+        for (final entry in rawFiles.entries) {
+          final raw = entry.value;
+          if (raw is! List) continue;
+          files[entry.key] = Uint8List.fromList(
+            [for (final e in raw) (e as num).toInt()],
+          );
+        }
+        try {
+          final source = MemoryPackageSource(root: 'memory', files: {name: files});
+          final pack = PackageLoader(source: source).load(name);
+          store.pack = pack;
+          store.runner = SessionRunner(pack);
+          return _ok({
+            'stages': pack.stages.length,
+            'gameName': pack.manifest.gameName,
+            ..._snapshot(store.runner!),
+          });
+        } catch (e) {
+          return _fail(BridgeError.packInvalid, e.toString());
+        }
+
+      case 'advance':
+        final r = store.requireRunner;
+        final moved = r.advance();
+        return _ok({'moved': moved, ..._snapshot(r)});
+
+      case 'visible':
+        final r = store.requireRunner;
+        return _ok({
+          'options': [
+            for (final cp in r.visibleCheckpoints())
+              {'text': cp.text, 'next': cp.next ?? ''},
+          ],
+        });
+
+      case 'choose':
+        final r = store.requireRunner;
+        final idx = (input['index'] as num?)?.toInt() ?? -1;
+        final visible = r.visibleCheckpoints();
+        if (idx < 0 || idx >= visible.length) {
+          return _fail(BridgeError.optionGone, '选项不存在或已失效');
+        }
+        final result = r.choose(visible[idx]);
+        if (!result.ok) {
+          return _fail(BridgeError.optionGone, result.reason ?? '选项不可用');
+        }
+        return _ok(_snapshot(r));
+
+      case 'line':
+        final r = store.requireRunner;
+        final lines = r.stage?.lines ?? const [];
+        final idx = r.state.lineIndex - 1;
+        final line = idx >= 0 && idx < lines.length ? lines[idx] : null;
+        return _ok({
+          'text': line?.text ?? '',
+          'speaker': line?.speaker ?? '',
+          'type': line?.type ?? 'narration',
+          'image': line?.image ?? '',
+          'audio': line?.audio ?? '',
+          'video': line?.video ?? '',
+          'background': line?.background ?? '',
+          'lineId': line?.id ?? '',
+        });
+
+      case 'stage':
+        final r = store.requireRunner;
+        final pkg = store.pack;
+        final idx = pkg == null
+            ? -1
+            : pkg.stages.indexWhere((x) => x.id == r.state.stageId);
+        return _ok({
+          'index': idx + 1,
+          'total': pkg?.stages.length ?? 0,
+          'stageId': r.state.stageId,
+          'lineCount': r.stage?.lines.length ?? 0,
+          'stageBackground': r.stage?.background ?? '',
+          'bgm': r.stage?.bgm ?? '',
+        });
+
+      case 'save':
+        final r = store.requireRunner;
+        final pkg = store.pack;
+        final packId = (pkg != null && pkg.manifest.id.isNotEmpty)
+            ? pkg.manifest.id
+            : 'pack';
+        final save = r.toSave(
+          packageId: packId,
+          savedAt: (input['now'] as num?)?.toInt() ?? 0,
+          slotId: (input['slotId'] ?? '').toString(),
+        );
+        return _ok({'save': save.toJson()});
+
+      case 'restore':
+        final r = store.requireRunner;
+        final raw = input['save'] as Map<String, dynamic>? ?? input;
+        try {
+          final save = SaveState.fromJson(Map<String, dynamic>.from(raw));
+          final reason = save.mismatchReason(
+            currentPackageId: _packId(store),
+            currentStageIds: {
+              for (final s in store.pack?.stages ?? const []) s.id,
+            },
+          );
+          if (reason != null) {
+            return _fail(BridgeError.saveStageMissing, reason);
+          }
+          r.restore(
+            SessionSnapshot(
+              stageId: save.stageId,
+              lineId: save.lineId,
+              lineIndex: 0,
+              ended: save.ended,
+              values: save.values,
+              passedChecks: save.passedChecks.toSet(),
+              score: save.score,
+              rngState: save.rngState,
+              drawCount: save.drawCount,
+            ),
+          );
+          return _ok(_snapshot(r));
+        } on FormatException catch (e) {
+          return _fail(BridgeError.saveStageMissing, e.message);
+        } on StateError catch (e) {
+          return _fail(BridgeError.saveStageMissing, e.message);
+        }
+
+      case 'random':
+        final r = store.requireRunner;
+        final max = (input['max'] as num?)?.toInt() ?? 2;
+        return _ok({'value': r.randomInt(max), ..._snapshot(r)});
+
+      case 'state':
+        return _ok(_snapshot(store.requireRunner));
+
+      default:
+        return _fail(BridgeError.badOp, '未知操作「$op」');
+    }
+  } catch (e) {
+    return _fail(BridgeError.internal, e.toString());
+  }
+}
+
+String _packId(_StateStore store) {
+  final id = store.pack?.manifest.id ?? '';
+  return id.isNotEmpty ? id : 'pack';
+}
+
+Map<String, dynamic> _snapshot(SessionRunner r) => {
+  'stageId': r.state.stageId,
+  'lineIndex': r.state.lineIndex,
+  'score': r.state.score,
+  'values': r.state.values,
+  'ended': r.state.ended,
+  'atChoices': r.atChoices,
+  'atEnding': r.atEnding,
+  'passedChecks': r.state.passedChecks.toList(),
+};
+
+class _StateStore {
+  _StateStore._();
+  static final _StateStore instance = _StateStore._();
+
+  SessionRunner? runner;
+  dynamic pack;
+
+  SessionRunner get requireRunner {
+    final r = runner;
+    if (r == null) throw StateError('尚未加载游戏包');
+    return r;
+  }
+}

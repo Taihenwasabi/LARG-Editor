@@ -1,13 +1,15 @@
-/// 游戏包来源抽象（PackageSource）与文件系统实现。
+/// 游戏包来源抽象。
 ///
-/// 引擎核心通过该抽象读取包内容，不直接依赖 dart:io，便于日后替换为
-/// 网络源/内存源（自检脚本可注入内存实现）。默认实现
-/// [FilesystemPackageSource] 按可配置根目录从本地文件系统读包。
+/// 引擎核心只认这个接口，不直接依赖 `dart:io` —— 这样同一份引擎可以跑在
+/// 文件系统（桌面）、内存（编辑器/测试）、小程序文件系统（JS 端）。
+///
+/// 具体实现见：
+/// - `memory_package_source.dart`（纯内存，可跨平台）
+/// - `filesystem_package_source.dart`（`dart:io`，只用于原生平台）
 ///
 /// 约定：所有相对路径统一使用 `/` 分隔符，且相对于"包根目录"。
 library;
 
-import 'dart:io';
 import 'dart:typed_data';
 
 /// 游戏包来源抽象。
@@ -36,86 +38,4 @@ abstract class PackageSource {
 
   /// 文件字节数。
   int fileSize(String packageName, String relativePath);
-}
-
-/// 基于本地文件系统的来源实现。
-class FilesystemPackageSource implements PackageSource {
-  /// 判定一个目录是否为游戏包的标志文件名。
-  static const String manifestFileName = 'basicInfo.json';
-
-  @override
-  final String root;
-
-  FilesystemPackageSource(this.root);
-
-  /// 拼出包内某相对路径的绝对路径。
-  String _abs(String packageName, String relativePath) {
-    final normalized = relativePath.replaceAll('/', Platform.pathSeparator);
-    return '$root${Platform.pathSeparator}$packageName'
-        '${Platform.pathSeparator}$normalized';
-  }
-
-  /// 包根目录绝对路径。
-  String packageRoot(String packageName) =>
-      '$root${Platform.pathSeparator}$packageName';
-
-  @override
-  List<String> scanPackages() {
-    final rootDir = Directory(root);
-    if (!rootDir.existsSync()) return const [];
-    final result = <String>[];
-    for (final entity in rootDir.listSync()) {
-      if (entity is! Directory) continue;
-      final name = entity.path.split(Platform.pathSeparator).last;
-      final manifest = File(
-        '${entity.path}${Platform.pathSeparator}$manifestFileName',
-      );
-      if (manifest.existsSync()) result.add(name);
-    }
-    result.sort();
-    return result;
-  }
-
-  @override
-  bool packageExists(String packageName) =>
-      Directory(packageRoot(packageName)).existsSync();
-
-  @override
-  List<String> listFiles(String packageName, String relativeDir) {
-    final pkgRoot = packageRoot(packageName);
-    final dirPath = relativeDir.isEmpty
-        ? pkgRoot
-        : '$pkgRoot${Platform.pathSeparator}'
-              '${relativeDir.replaceAll('/', Platform.pathSeparator)}';
-    final dir = Directory(dirPath);
-    if (!dir.existsSync()) return const [];
-    final result = <String>[];
-    for (final entity in dir.listSync(recursive: true)) {
-      if (entity is! File) continue;
-      // 相对包根，统一 `/` 分隔
-      var rel = entity.path.substring(pkgRoot.length);
-      while (rel.startsWith(Platform.pathSeparator)) {
-        rel = rel.substring(1);
-      }
-      result.add(rel.replaceAll(Platform.pathSeparator, '/'));
-    }
-    result.sort();
-    return result;
-  }
-
-  @override
-  bool fileExists(String packageName, String relativePath) =>
-      File(_abs(packageName, relativePath)).existsSync();
-
-  @override
-  String readText(String packageName, String relativePath) =>
-      File(_abs(packageName, relativePath)).readAsStringSync();
-
-  @override
-  Uint8List readBytes(String packageName, String relativePath) =>
-      File(_abs(packageName, relativePath)).readAsBytesSync();
-
-  @override
-  int fileSize(String packageName, String relativePath) =>
-      File(_abs(packageName, relativePath)).lengthSync();
 }

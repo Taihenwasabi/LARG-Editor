@@ -16,6 +16,7 @@ import '../engine/engine_log.dart';
 import '../engine/model/game_package.dart';
 import '../engine/package_loader.dart';
 import '../engine/security/license_verifier.dart';
+import '../engine/source/filesystem_package_source.dart';
 import '../engine/source/package_source.dart';
 
 // ---- barrel：对外统一导出引擎公开 API ----
@@ -36,6 +37,7 @@ export '../engine/package_loader.dart';
 export '../engine/security/license_verifier.dart';
 export '../engine/security/package_provenance.dart';
 export '../engine/source/memory_package_source.dart';
+export '../engine/source/filesystem_package_source.dart';
 export '../engine/source/package_source.dart';
 
 /// 游戏包解析引擎门面。

@@ -60,3 +60,6 @@ ignore_*.png
 
 # 个人分析文件（不入库）
 个人*.md
+
+# 小程序引擎产物（由 tool/build_miniprogram_engine.js 生成，不入库）
+dist/
