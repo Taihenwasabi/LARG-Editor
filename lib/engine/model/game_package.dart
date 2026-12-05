@@ -8,6 +8,8 @@ import '../security/license_verifier.dart';
 import 'asset_ref.dart';
 import 'check.dart';
 import 'manifest.dart';
+import 'package_map.dart';
+import 'route.dart';
 import 'package_summary.dart';
 import 'stage.dart';
 import 'story_item.dart';
@@ -29,7 +31,12 @@ class GamePackage {
   /// 剧情物品表（道具与数值）：key 为 item id，来自 `item/*.json`。
   final Map<String, StoryItem> items;
 
+  /// 预设路线（可选；老包没有则为空）。
+  final Map<String, Route> routes;
   final List<AssetRef> assets;
+
+  /// 地图节点（可选；引擎只透传，不渲染）。
+  final PackageMap map;
   final LicenseResult license;
 
   /// 加载耗时（毫秒），用于汇总日志。
@@ -42,7 +49,9 @@ class GamePackage {
     required this.stages,
     required this.checks,
     this.items = const {},
-    required this.assets,
+    this.routes = const {},
+    this.assets = const [],
+    this.map = PackageMap.empty,
     required this.license,
     required this.elapsedMs,
   });

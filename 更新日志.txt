@@ -4,6 +4,79 @@ LARG Editor 更新日志
 不记过程流水账。涉及小程序时，附「小程序如何改」。
 
 ----------------------------------------------------------------
+2026-12-05  路线 / 地图 / 时间条件（E4/E5/E2）落地
+----------------------------------------------------------------
+按裁定：路线只做 A（预设路径）；地图用整数网格 + layer，用途是在小程序里
+显示 2.5D 地图让玩家好点；时间条件按词表，不用自由表达式；随机已上一轮做完。
+
+一、引擎新增
+  1. 预设路线 `routes/*.json`（model/route.dart + parse/route_parser.dart）
+     - 字段：id / name / nodes[] / summary / difficulty
+     - 校验：节点存在；相邻两跳之间必须有真实选项相连
+     - 跟随路线时只显示能接上下一跳的选项；接不上标记 routeBroken 并回退到
+       全部选项，不卡死玩家
+     - 路线跟随状态随存档保存（routeId / routeIndex）
+  2. 地图 `map/map.json`（model/package_map.dart + parse/map_parser.dart）
+     - 节点：id / x / y / layer / stageId / label；整数网格
+     - 引擎只校验引用，不解释坐标；不能画图的一端直接忽略
+  3. 时间条件（ConditionEvaluator + SessionRunner.now）
+     - `time.window:22:00-06:00`（支持跨夜）
+     - `date.after:YYYY-MM-DD` / `date.before:YYYY-MM-DD`（before 为严格早于）
+     - `weekday:sat,sun`（也接受 1..7 与中文单字）
+     - 没注入时间时时间条件判不成立；判定时间随存档记 `evalAt`
+     - 自动试玩对时间条件按「可能成立」处理，避免把夜间分支误报成死路
+  4. 存档 v2 扩展：routeId / routeIndex / evalAt（旧存档按缺省值读）
+  5. 自检新增：route.missingStage / route.brokenEdge / map.nodeStage /
+     map.nodeDup / map.nodeId
+
+二、桥与产物
+  - 新增 op：routes / map / followRoute / now
+  - load 现返回 routes 与 map
+  - state 快照增加 routeId / routeIndex / routeBroken
+  - 所有 op 都可带 `now`（毫秒时间戳），用于时间条件
+  - 产物重建：dist/miniprogram/engine.js 133.7 KB
+  - 冒烟测试扩充：路线、地图、时间注入、存档读档、错误码，SMOKE PASS
+
+三、示例包
+  - gamepacks/localDemo 新增 routes/mainline.json 与 map/map.json
+    （三节点一条主线），桌面端与小程序共用同一份示例
+
+四、契约
+  - PACK_FORMAT 升 v3：§3.3 时间条件、§10 路线、§11 地图、§12 版本与兼容
+  - 明确 v3 全为可选新增，老引擎忽略未知目录/字段照常游玩
+
+五、验证
+  - flutter analyze 零问题
+  - flutter test 152 项全过（新增 19 项路线/地图/时间测试）
+  - dart run tool/verify_engine.dart 2/2 包通过
+  - 产物冒烟 SMOKE PASS
+
+六、小程序如何改（largxk 侧）
+  1. 重新取产物（CI artifact `larg-engine-js` 或 npm 包），替换
+     `miniprogram/engine/engine.js`；桥全局名仍是 `__LARG_HANDLER__`。
+  2. 路线：
+     - 删除 `utils/routes.js` 里的硬编码路线，改为 `load` 返回的 `routes`，
+       或单独调 `{op:'routes'}`。
+     - 点「预览路线」时先调 `{op:'followRoute', routeId}`，再按普通播放流程走；
+       此时 `visible` 只会返回能接上路线的那一个选项。
+     - `state.routeBroken` 为 true 时说明这条路写断了，界面给「自由游玩」降级。
+  3. 地图：
+     - 用 `load` 返回的 `map`（或 `{op:'map'}`）替代内置坐标；
+       字段 `x/y/layer` 是格子坐标，等距投影公式沿用你们现有实现。
+     - `stageId` 可直接用于「点节点进那关」。
+  4. 时间条件：
+     - 每次调用都带 `now`（毫秒），建议在 `advance` / `choose` / `state` 里统一带；
+       不带 `now` 时，带时间门的选项不会出现。
+     - 不要再在页面里自己判断时间。
+  5. 存档：新增字段 routeId / routeIndex / evalAt 必须一起原样存取，
+     否则读档后路线状态和时间回放会丢。
+  6. 自检：如果你们有内置的包检查，新增的五个 code 建议直接展示。
+
+七、仍未做
+  - E7 云存档（等后端）
+  - AI 中转（标注「功能暂未开放」，未接）
+
+----------------------------------------------------------------
 2026-12-05  引擎状态边界收口 + 主仓库产出小程序 JS 产物
 ----------------------------------------------------------------
 按裁定：LARG_Editor 为主仓库，largxk 只依赖发布产物，不再拷贝源码。

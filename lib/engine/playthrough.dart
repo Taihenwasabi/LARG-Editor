@@ -185,7 +185,12 @@ class PlaythroughAnalyzer {
         // 停在选项上：枚举可见分支。
         final visible = <Checkpoint>[
           for (final cp in stage.checkpoints)
-            if (ConditionEvaluator.evaluate(cp.condition, walk.values)) cp,
+            if (ConditionEvaluator.evaluate(
+            cp.condition,
+            walk.values,
+            unknownTimeIsTrue: true,
+          ))
+            cp,
         ];
 
         if (visible.isEmpty) {

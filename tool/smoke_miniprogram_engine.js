@@ -52,6 +52,19 @@ console.log('== 加载 ==');
 const loaded = call({ op: 'load', packName: 'localDemo', files: readPack('localDemo') });
 check('加载成功', loaded.ok, loaded.reason);
 check('拿到关卡数', loaded.stages > 0, `stages=${loaded.stages}`);
+check('带出路线', Array.isArray(loaded.routes) && loaded.routes.length > 0,
+  JSON.stringify(loaded.routes));
+check('带出地图', loaded.map !== null && Array.isArray(loaded.map.nodes),
+  JSON.stringify(loaded.map));
+
+console.log('== 路线 ==');
+const followed = call({ op: 'followRoute', routeId: 'mainline' });
+check('开始跟随路线', followed.ok && followed.routeId === 'mainline', followed.reason);
+check('从路线起点开始', followed.stageId === 's1', followed.stageId);
+
+console.log('== 时间注入 ==');
+const withNow = call({ op: 'now', now: Date.UTC(2026, 11, 5, 12, 0) });
+check('注入时间成功', withNow.ok && typeof withNow.now === 'number', JSON.stringify(withNow));
 
 console.log('== 推进到选项 ==');
 let guard = 0;

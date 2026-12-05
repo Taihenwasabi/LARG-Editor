@@ -36,6 +36,15 @@ class SaveState {
   final int rngState;
   final int drawCount;
 
+  /// 跟随的路线 id（空=自由游玩）。
+  final String routeId;
+
+  /// 路线内已走到的节点下标。
+  final int routeIndex;
+
+  /// 最后一次时间条件判定用的时间（毫秒；0=没用时间条件）。
+  final int evalAt;
+
   /// 槽位 id（手动槽 `m1..m20`，自动槽 `auto1..auto5`）；空串=临时存档。
   final String slotId;
 
@@ -58,6 +67,9 @@ class SaveState {
     this.score = 0,
     this.rngState = 0,
     this.drawCount = 0,
+    this.routeId = '',
+    this.routeIndex = 0,
+    this.evalAt = 0,
     this.slotId = '',
     this.label = '',
     this.createdAt = 0,
@@ -77,6 +89,9 @@ class SaveState {
     'score': score,
     'rngState': rngState,
     'drawCount': drawCount,
+    'routeId': routeId,
+    'routeIndex': routeIndex,
+    'evalAt': evalAt,
     'slotId': slotId,
     'label': label,
     'createdAt': createdAt,
@@ -111,6 +126,9 @@ class SaveState {
       score: (json['score'] as num?)?.toInt() ?? 0,
       rngState: (json['rngState'] as num?)?.toInt() ?? 0,
       drawCount: (json['drawCount'] as num?)?.toInt() ?? 0,
+      routeId: (json['routeId'] ?? '').toString(),
+      routeIndex: (json['routeIndex'] as num?)?.toInt() ?? 0,
+      evalAt: (json['evalAt'] as num?)?.toInt() ?? 0,
       slotId: (json['slotId'] ?? '').toString(),
       label: (json['label'] ?? '').toString(),
       createdAt: (json['createdAt'] as num?)?.toInt() ?? savedAt,
@@ -134,6 +152,9 @@ class SaveState {
     score: score ?? this.score,
     rngState: rngState,
     drawCount: drawCount,
+    routeId: routeId,
+    routeIndex: routeIndex,
+    evalAt: evalAt,
     slotId: slotId ?? this.slotId,
     label: label ?? this.label,
     createdAt: createdAt ?? this.createdAt,

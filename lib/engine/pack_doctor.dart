@@ -54,11 +54,84 @@ class PackDoctor {
     _checkCheckLinks(pkg, issues);
     _checkItemLinks(pkg, issues);
     _checkFx(pkg, issues);
+    _checkRoutes(pkg, issues);
+    _checkMap(pkg, issues);
     if (source != null) {
       _checkAssets(pkg, source, issues);
     }
 
     return PackReport(issues);
+  }
+
+  /// 路线校验：节点存在、相邻两跳有选项相连。
+  static void _checkRoutes(GamePackage pkg, List<PackIssue> issues) {
+    if (pkg.routes.isEmpty) return;
+    final stageIds = {for (final s in pkg.stages) s.id};
+    final byId = {for (final s in pkg.stages) s.id: s};
+    for (final route in pkg.routes.values) {
+      if (route.nodes.isEmpty) {
+        issues.add(
+          PackIssue('route.empty', '路线「${route.id}」没有任何节点', source: null),
+        );
+        continue;
+      }
+      for (var i = 0; i < route.nodes.length; i++) {
+        final id = route.nodes[i];
+        if (!stageIds.contains(id)) {
+          issues.add(
+            PackIssue(
+              'route.missingStage',
+              '路线「${route.id}」第 ${i + 1} 跳的关卡「$id」不存在',
+              source: null,
+            ),
+          );
+          continue;
+        }
+        if (i + 1 < route.nodes.length) {
+          final from = byId[id]!;
+          final next = route.nodes[i + 1];
+          final linked = from.checkpoints.any((cp) => (cp.next ?? '') == next);
+          if (!linked) {
+            issues.add(
+              PackIssue(
+                'route.brokenEdge',
+                '路线「${route.id}」$id → $next 之间没有选项相连',
+                source: null,
+              ),
+            );
+          }
+        }
+      }
+    }
+  }
+
+  /// 地图校验：节点 id 唯一、绑定的关卡存在。
+  static void _checkMap(GamePackage pkg, List<PackIssue> issues) {
+    if (pkg.map.isEmpty) return;
+    final stageIds = {for (final s in pkg.stages) s.id};
+    final seen = <String>{};
+    for (final node in pkg.map.nodes) {
+      if (node.id.isEmpty) {
+        issues.add(
+          const PackIssue('map.nodeId', '地图里有节点缺少 id', source: null),
+        );
+        continue;
+      }
+      if (!seen.add(node.id)) {
+        issues.add(
+          PackIssue('map.nodeDup', '地图节点 id 重复：${node.id}', source: null),
+        );
+      }
+      if (node.stageId.isNotEmpty && !stageIds.contains(node.stageId)) {
+        issues.add(
+          PackIssue(
+            'map.nodeStage',
+            '地图节点「${node.id}」绑定了不存在的关卡「${node.stageId}」',
+            source: null,
+          ),
+        );
+      }
+    }
   }
 
   /// 特效校验：未知取值 → 警告（前向兼容）；寻址落空 / 非法时长 → 错误。

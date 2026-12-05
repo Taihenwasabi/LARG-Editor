@@ -1,0 +1,7 @@
+{
+  "id": "mainline",
+  "name": "主线",
+  "summary": "按顺序走完三幕，最短的一条路线。",
+  "difficulty": 1,
+  "nodes": ["s1", "s2", "s3"]
+}

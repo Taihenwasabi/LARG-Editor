@@ -62,18 +62,71 @@ String dispatch(String inputJson) {
           final source = MemoryPackageSource(root: 'memory', files: {name: files});
           final pack = PackageLoader(source: source).load(name);
           store.pack = pack;
-          store.runner = SessionRunner(pack);
+          store.runner = SessionRunner(pack, now: _nowOf(input));
           return _ok({
             'stages': pack.stages.length,
             'gameName': pack.manifest.gameName,
+            'routes': [
+              for (final r in pack.routes.values)
+                {
+                  'id': r.id,
+                  'name': r.name,
+                  'summary': r.summary,
+                  'difficulty': r.difficulty,
+                  'nodes': r.nodes,
+                },
+            ],
+            'map': pack.map.isEmpty ? null : pack.map.toJson(),
             ..._snapshot(store.runner!),
           });
         } catch (e) {
           return _fail(BridgeError.packInvalid, e.toString());
         }
 
+      case 'routes':
+        final pkg = store.pack;
+        return _ok({
+          'routes': [
+            if (pkg != null)
+              for (final r in pkg.routes.values)
+                {
+                  'id': r.id,
+                  'name': r.name,
+                  'summary': r.summary,
+                  'difficulty': r.difficulty,
+                  'nodes': r.nodes,
+                },
+          ],
+        });
+
+      case 'map':
+        final pkg = store.pack;
+        return _ok({'map': pkg == null || pkg.map.isEmpty ? null : pkg.map.toJson()});
+
+      case 'followRoute':
+        final r = store.requireRunner;
+        final pkg = store.pack;
+        final id = (input['routeId'] ?? '').toString();
+        final route = pkg?.routes[id];
+        if (route == null) {
+          return _fail(BridgeError.badOp, '路线「$id」不存在');
+        }
+        r.now = _nowOf(input) ?? r.now;
+        r.followRoute(route);
+        return _ok({'routeId': route.id, ..._snapshot(r)});
+
+      case 'now':
+        final r = store.requireRunner;
+        final now = _nowOf(input);
+        if (now == null) {
+          return _fail(BridgeError.badOp, '缺少 now（毫秒时间戳）');
+        }
+        r.now = now;
+        return _ok({'now': r.now!.millisecondsSinceEpoch});
+
       case 'advance':
         final r = store.requireRunner;
+        r.now = _nowOf(input) ?? r.now;
         final moved = r.advance();
         return _ok({'moved': moved, ..._snapshot(r)});
 
@@ -88,6 +141,7 @@ String dispatch(String inputJson) {
 
       case 'choose':
         final r = store.requireRunner;
+        r.now = _nowOf(input) ?? r.now;
         final idx = (input['index'] as num?)?.toInt() ?? -1;
         final visible = r.visibleCheckpoints();
         if (idx < 0 || idx >= visible.length) {
@@ -145,6 +199,7 @@ String dispatch(String inputJson) {
 
       case 'restore':
         final r = store.requireRunner;
+        r.now = _nowOf(input) ?? r.now;
         final raw = input['save'] as Map<String, dynamic>? ?? input;
         try {
           final save = SaveState.fromJson(Map<String, dynamic>.from(raw));
@@ -168,6 +223,9 @@ String dispatch(String inputJson) {
               score: save.score,
               rngState: save.rngState,
               drawCount: save.drawCount,
+              routeId: save.routeId,
+              routeIndex: save.routeIndex,
+              evalAt: save.evalAt,
             ),
           );
           return _ok(_snapshot(r));
@@ -193,6 +251,11 @@ String dispatch(String inputJson) {
   }
 }
 
+DateTime? _nowOf(Map<String, dynamic> input) {
+  final v = (input['now'] as num?)?.toInt() ?? 0;
+  return v > 0 ? DateTime.fromMillisecondsSinceEpoch(v) : null;
+}
+
 String _packId(_StateStore store) {
   final id = store.pack?.manifest.id ?? '';
   return id.isNotEmpty ? id : 'pack';
@@ -206,6 +269,9 @@ Map<String, dynamic> _snapshot(SessionRunner r) => {
   'ended': r.state.ended,
   'atChoices': r.atChoices,
   'atEnding': r.atEnding,
+  'routeId': r.route?.id ?? '',
+  'routeIndex': r.routeIndex,
+  'routeBroken': r.routeBroken,
   'passedChecks': r.state.passedChecks.toList(),
 };
 
