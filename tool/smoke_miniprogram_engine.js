@@ -101,6 +101,69 @@ const bad = call({ op: 'nope' });
 check('未知操作返回 BAD_OP', bad.ok === false && bad.code === 'BAD_OP', JSON.stringify(bad));
 const badSave = call({ op: 'restore', save: { stageId: '不存在' } });
 check('坏存档返回 SAVE_STAGE_MISSING', badSave.code === 'SAVE_STAGE_MISSING', JSON.stringify(badSave));
+const tooBig = call({ op: 'pad', blob: 'x'.repeat(2 * 1024 * 1024 + 10) });
+check('超大入参被拒', tooBig.ok === false && tooBig.code === 'INPUT_TOO_LARGE', JSON.stringify(tooBig).slice(0, 80));
+
+console.log('== AI 两段式（本地伪造响应，不联网）==');
+const aiFilesRaw = {
+  'basicInfo.json': JSON.stringify({ gameName: 'ai示例', Id: 'aipack' }),
+  'stage/1.json': JSON.stringify({
+    id: 's1',
+    lines: [{ type: 'narration', text: 'x', lineId: 'l1' }],
+    checkpoint: [{ text: '交卷', next: '', check: 'a1', reward: 5 }],
+  }),
+  'check/a1.json': JSON.stringify({ type: 'text_answer', verify: 'ai', ai_points: ['讲到湖'] }),
+};
+const aiFiles = {};
+for (const [k, v] of Object.entries(aiFilesRaw)) aiFiles[k] = Array.from(Buffer.from(v, 'utf8'));
+const aiLoaded = call({ op: 'load', packName: 'aipack', files: aiFiles });
+check('加载 AI 示例包', aiLoaded.ok, aiLoaded.reason);
+
+const prepared = call({
+  op: 'aiPrepare',
+  checkId: 'a1',
+  question: '问',
+  answer: '答',
+  now: 1000,
+  config: {
+    baseUrl: 'https://api.example.com',
+    model: 'm',
+    apiKey: 'k-test',
+    timeoutMs: 30000,
+    maxTokens: 400,
+  },
+});
+check('准备出请求', prepared.ok && typeof prepared.token === 'string', JSON.stringify(prepared).slice(0, 120));
+check('请求带鉴权头', prepared.request && prepared.request.headers.Authorization === 'Bearer k-test');
+check('请求体不含 key', prepared.request && !prepared.request.body.includes('k-test'));
+const consumed = call({
+  op: 'aiConsume',
+  token: prepared.token,
+  statusCode: 200,
+  body: JSON.stringify({ choices: [{ message: { content: '{"decision":"pass","confidence":0.9}' } }] }),
+});
+check('消费出判定', consumed.ok && consumed.verdict.decision === 'pass', JSON.stringify(consumed));
+const replay = call({ op: 'aiConsume', token: prepared.token, statusCode: 200, body: '{}' });
+check('同 token 不能重放', replay.ok === false, JSON.stringify(replay));
+const authFail = (() => {
+  const p = call({ op: 'aiPrepare', checkId: 'a1', question: 'q', answer: 'a', now: 1,
+    config: { baseUrl: 'https://x', model: 'm', apiKey: 'k' } });
+  return call({ op: 'aiConsume', token: p.token, statusCode: 401, body: '' });
+})();
+check('401 归为鉴权失败', authFail.ok === false && authFail.code === 'AI_AUTHFAILED', JSON.stringify(authFail));
+
+console.log('== 云存档决策 ==');
+const plan1 = call({ op: 'syncPlan', packageId: 'p', localSlots: [] });
+check('云端空时推本地', plan1.ok && plan1.plan.action === 'push', JSON.stringify(plan1));
+const mk = (slot, at) => ({ packageId: 'p', stageId: 's1', slotId: slot, savedAt: at, values: {}, passedChecks: [] });
+const plan2 = call({
+  op: 'syncPlan',
+  packageId: 'p',
+  localSlots: [mk('m1', 9)],
+  remote: { packageId: 'p', deviceId: 'd', updatedAt: 5, slots: [mk('m1', 5), mk('m3', 8)] },
+});
+check('两边各有更新时合并', plan2.ok && plan2.plan.action === 'merge' && plan2.plan.slots.length === 2,
+  JSON.stringify(plan2.plan));
 
 console.log(failures === 0 ? '\nSMOKE PASS' : `\nSMOKE FAIL (${failures})`);
 process.exit(failures === 0 ? 0 : 1);

@@ -51,22 +51,57 @@ String sanitizePathSegment(String raw) {
 
 /// 净化一条包内相对路径（`/` 分隔）。
 ///
-/// 返回 null 表示这条路径不安全，调用方应当拒绝。
+/// 返回 null 表示这条路径不安全，调用方应当拒绝：
+/// 绝对路径、盘符、`..`、控制字符、超长段、Windows 保留名。
 String? sanitizeRelativePath(String raw) {
   var s = raw.replaceAll(r'\', '/');
   if (s.isEmpty) return null;
   // 绝对路径与盘符
   if (s.startsWith('/')) return null;
   if (RegExp(r'^[A-Za-z]:').hasMatch(s)) return null;
+  // 控制字符（含 NUL）会让文件 API 行为不可预期
+  if (RegExp(r'[\x00-\x1F]').hasMatch(s)) return null;
   final segments = <String>[];
   for (final seg in s.split('/')) {
     if (seg.isEmpty || seg == '.') continue;
     if (seg == '..') return null;
+    if (seg.length > 120) return null;
+    // 保留名按「去扩展名的基名」判断：CON.txt / NUL.json 同样不行。
+    final base = seg.split('.').first.toUpperCase();
+    if (_windowsReserved.contains(base)) return null;
     segments.add(seg);
   }
   if (segments.isEmpty) return null;
+  // 总长度上限，避免生成超长路径
+  if (segments.join('/').length > 800) return null;
   return segments.join('/');
 }
+
+/// Windows 保留设备名：即便在别的平台无害，导出的包也可能被拷到 Windows。
+const Set<String> _windowsReserved = {
+  'CON',
+  'PRN',
+  'AUX',
+  'NUL',
+  'COM1',
+  'COM2',
+  'COM3',
+  'COM4',
+  'COM5',
+  'COM6',
+  'COM7',
+  'COM8',
+  'COM9',
+  'LPT1',
+  'LPT2',
+  'LPT3',
+  'LPT4',
+  'LPT5',
+  'LPT6',
+  'LPT7',
+  'LPT8',
+  'LPT9',
+};
 
 /// 解包 zip → 「相对包根路径 → 字节」。
 ///
@@ -87,6 +122,24 @@ Map<String, Uint8List> unpackZipBytes(List<int> zipBytes) {
     throw PackageFormatException(
       '压缩包条目过多（${archive.length} 个，上限 $kMaxZipEntries 个）',
     );
+  }
+
+  // 先按「声明大小」预检，再解压 —— 否则一条超大条目会先被解压到内存里才被拦下。
+  var declaredTotal = 0;
+  for (final f in archive) {
+    if (!f.isFile) continue;
+    final declared = f.size;
+    if (declared > kMaxZipEntryBytes) {
+      throw PackageFormatException(
+        '压缩包内单个文件过大（${f.name}，${_mb(declared)}，上限 ${_mb(kMaxZipEntryBytes)}）',
+      );
+    }
+    declaredTotal += declared;
+    if (declaredTotal > kMaxZipTotalBytes) {
+      throw PackageFormatException(
+        '压缩包声明解压体积过大（超过 ${_mb(kMaxZipTotalBytes)}），已拒绝',
+      );
+    }
   }
 
   // 第一遍：只看名字，确定是否要剥掉首层目录。

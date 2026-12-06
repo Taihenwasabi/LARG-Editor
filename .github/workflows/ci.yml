@@ -29,6 +29,9 @@ jobs:
       - name: Pack doctor (engine self-check)
         run: dart run tool/verify_engine.dart
 
+      - name: Engine purity (no dart:io / flutter in engine)
+        run: dart run tool/check_engine_purity.dart
+
       - name: Build miniprogram engine artifact
         run: node tool/build_miniprogram_engine.js
 

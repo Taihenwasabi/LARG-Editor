@@ -13,7 +13,11 @@ import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
+import 'package:larg_editor/engine/ai/ai_judge.dart';
+import 'package:larg_editor/engine/ai/ai_prompt.dart';
+import 'package:larg_editor/engine/ai/ai_types.dart';
 import 'package:larg_editor/engine/model/save_state.dart';
+import 'package:larg_editor/engine/save_sync.dart';
 import 'package:larg_editor/engine/session_runner.dart';
 import 'package:larg_editor/engine/source/memory_package_source.dart';
 import 'package:larg_editor/engine/package_loader.dart';
@@ -40,7 +44,13 @@ String _ok(Map<String, dynamic> extra) => jsonEncode({'ok': true, ...extra});
 String _fail(String code, String reason) =>
     jsonEncode({'ok': false, 'code': code, 'reason': reason});
 
+/// 单次调用的入参上限（2 MB）。防止宿主把整包当 JSON 塞进桥。
+const int _maxInputBytes = 2 * 1024 * 1024;
+
 String dispatch(String inputJson) {
+  if (inputJson.length > _maxInputBytes) {
+    return _fail('INPUT_TOO_LARGE', '入参过大（超过 2MB）');
+  }
   try {
     final input = jsonDecode(inputJson) as Map<String, dynamic>;
     final op = input['op'] as String? ?? '';
@@ -147,7 +157,8 @@ String dispatch(String inputJson) {
         if (idx < 0 || idx >= visible.length) {
           return _fail(BridgeError.optionGone, '选项不存在或已失效');
         }
-        final result = r.choose(visible[idx]);
+        final aiPassed = input['aiPassed'] is bool ? input['aiPassed'] as bool : null;
+        final result = r.choose(visible[idx], aiPassed: aiPassed);
         if (!result.ok) {
           return _fail(BridgeError.optionGone, result.reason ?? '选项不可用');
         }
@@ -240,8 +251,86 @@ String dispatch(String inputJson) {
         final max = (input['max'] as num?)?.toInt() ?? 2;
         return _ok({'value': r.randomInt(max), ..._snapshot(r)});
 
-      case 'state':
-        return _ok(_snapshot(store.requireRunner));
+      case 'aiPrepare': {
+        final pkg = store.pack;
+        final checkId = (input['checkId'] ?? '').toString();
+        final check = pkg?.checks[checkId];
+        if (check == null) return _fail(BridgeError.badOp, '校验「$checkId」不存在');
+        final rawConfig = input['config'] as Map<String, dynamic>? ?? const {};
+        final config = AiProviderConfig(
+          baseUrl: (rawConfig['baseUrl'] ?? '').toString(),
+          model: (rawConfig['model'] ?? '').toString(),
+          apiKey: (rawConfig['apiKey'] ?? '').toString(),
+          timeoutMs: (rawConfig['timeoutMs'] as num?)?.toInt() ?? 60000,
+          maxTokens: (rawConfig['maxTokens'] as num?)?.toInt() ?? 800,
+        );
+        final evidence = <AiEvidence>[
+          for (final e in (input['evidence'] as List? ?? const []))
+            if (e is Map)
+              AiEvidence(
+                (e['name'] ?? '').toString(),
+                (e['summary'] ?? '').toString(),
+              ),
+        ];
+        try {
+          final prepared = AiJudge.prepare(
+            check: check,
+            config: config,
+            question: (input['question'] ?? '').toString(),
+            answer: (input['answer'] ?? '').toString(),
+            evidence: evidence,
+            nowMs: (input['now'] as num?)?.toInt() ?? 0,
+            allowedBranchIds: {
+              for (final e in (input['allowedBranchIds'] as List? ?? const []))
+                e.toString(),
+            },
+          );
+          if (prepared == null) {
+            return _fail(BridgeError.badOp, '这道题不需要 AI 判定');
+          }
+          return _ok({
+            'token': prepared.token,
+            'request': prepared.request.toJson(),
+          });
+        } on AiFormatException catch (e) {
+          return _fail('AI_NOT_CONFIGURED', e.message);
+        }
+      }
+
+      case 'aiConsume': {
+        final res = AiJudge.consume(
+          token: (input['token'] ?? '').toString(),
+          statusCode: (input['statusCode'] as num?)?.toInt() ?? 0,
+          body: (input['body'] ?? '').toString(),
+        );
+        if (!res.ok) {
+          return jsonEncode({
+            'ok': false,
+            'code': 'AI_${(res.failure ?? AiFailure.unknown).name.toUpperCase()}',
+            'reason': res.reason ?? '',
+          });
+        }
+        return _ok({'verdict': res.verdict!.toJson()});
+      }
+
+      case 'syncPlan': {
+        final local = [
+          for (final e in (input['localSlots'] as List? ?? const []))
+            if (e is Map) SaveState.fromJson(Map<String, dynamic>.from(e)),
+        ];
+        final rawRemote = input['remote'];
+        final remote = rawRemote is Map
+            ? RemoteSaveEnvelope.fromJson(Map<String, dynamic>.from(rawRemote))
+            : null;
+        final plan = SaveSync.plan(
+          packageId: (input['packageId'] ?? '').toString(),
+          local: local,
+          remote: remote,
+        );
+        return _ok({'plan': plan.toJson()});
+      }
+
+      case 'state':        return _ok(_snapshot(store.requireRunner));
 
       default:
         return _fail(BridgeError.badOp, '未知操作「$op」');

@@ -10,6 +10,7 @@
 /// - [SessionRunner.fromSave] 从存档直接构造
 library;
 
+import 'package:larg_editor/engine/ai/ai_prompt.dart';
 import 'package:larg_editor/engine/model/check.dart';
 import 'package:larg_editor/engine/model/game_package.dart';
 import 'package:larg_editor/engine/model/route.dart';
@@ -453,7 +454,7 @@ class SessionRunner {
     return matched;
   }
 
-  ChooseResult choose(Checkpoint cp) {
+  ChooseResult choose(Checkpoint cp, {bool? aiPassed}) {
     if (!isVisible(cp)) {
       return const ChooseResult(false, '这个选项的条件还不满足');
     }
@@ -461,6 +462,10 @@ class SessionRunner {
     if (checkId != null) {
       if (!pack.checks.containsKey(checkId)) {
         return ChooseResult(false, '引用了不存在的校验「$checkId」');
+      }
+      final check = pack.checks[checkId]!;
+      if (AiPromptBuilder.requiresAi(check) && aiPassed != true) {
+        return const ChooseResult(false, '需要 AI 判定通过后才能继续');
       }
       final fresh = state.passedChecks.add(checkId);
       if (fresh) {
