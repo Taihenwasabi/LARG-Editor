@@ -703,6 +703,19 @@ class EditablePack extends ChangeNotifier {
 
   final Map<String, Uint8List> importedMedia = <String, Uint8List>{};
 
+  final Map<String, String> sections = <String, String>{};
+
+  static const List<String> sectionDirs = ['routes', 'map', 'flow'];
+
+  static bool isSectionPath(String rel) {
+    final lower = rel.toLowerCase();
+    if (!lower.endsWith('.json')) return false;
+    for (final d in sectionDirs) {
+      if (lower.startsWith('$d/')) return true;
+    }
+    return false;
+  }
+
   String mediaKey;
 
   EditablePack({
@@ -762,6 +775,10 @@ class EditablePack extends ChangeNotifier {
         continue;
       }
       final raw = await rootBundle.loadString(key);
+      if (isSectionPath(rel)) {
+        pack.sections[rel] = raw;
+        continue;
+      }
       final decoded = jsonDecode(raw);
       if (decoded is! Map) continue;
       final j = Map<String, dynamic>.from(decoded);
@@ -945,6 +962,15 @@ class EditablePack extends ChangeNotifier {
         }
       }
       final fileName = rel.split('/').last;
+      if (isSectionPath(rel)) {
+        try {
+          pack.sections[rel] = utf8.decode(e.value);
+        } catch (_) {
+          pack.importedMedia[rel] = e.value;
+          if (!pack.mediaPaths.contains(rel)) pack.mediaPaths.add(rel);
+        }
+        continue;
+      }
       if (j != null && !rel.contains('/') && lower == 'basicinfo.json') {
         pack.manifest = EditableManifest.fromJson(j);
       } else if (j != null && lower.startsWith('stage/')) {
@@ -1471,6 +1497,9 @@ class EditablePack extends ChangeNotifier {
       final fileName = i.fileName.isEmpty ? '${i.id}.json' : i.fileName;
       out['item/$fileName'] = enc.convert(i.toJson());
     }
+    for (final e in sections.entries) {
+      out[e.key] = e.value;
+    }
     return out;
   }
 
@@ -1507,6 +1536,7 @@ class EditablePack extends ChangeNotifier {
     ],
     'mediaPaths': mediaPaths,
     'mediaKey': mediaKey,
+    'sections': {for (final e in sections.entries) e.key: e.value},
     'mediaFolders': {
       for (final e in mediaFolders.entries) e.key: e.value,
     },
@@ -1571,6 +1601,12 @@ class EditablePack extends ChangeNotifier {
     }
     final mp = m['mediaPaths'];
     if (mp is List) pack.mediaPaths.addAll(mp.map((e) => e.toString()));
+    final sec = m['sections'];
+    if (sec is Map) {
+      for (final e in sec.entries) {
+        pack.sections[e.key.toString()] = e.value.toString();
+      }
+    }
     final mf = m['mediaFolders'];
     if (mf is Map) {
       for (final e in mf.entries) {
