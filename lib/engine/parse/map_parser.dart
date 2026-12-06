@@ -1,6 +1,4 @@
-/// 地图解析器：`map/map.json` → [PackageMap]。
-///
-/// 本节是可选的；缺失时返回空地图。
+/// 地理地图解析器。
 library;
 
 import 'dart:convert';
@@ -33,6 +31,15 @@ class MapParser {
     if (decoded is! Map<String, dynamic>) {
       throw PackageFormatException('地图顶层应为对象', source: mapFile);
     }
-    return PackageMap.fromJson(decoded);
+    final map = PackageMap.fromJson(decoded);
+    for (final node in map.nodes) {
+      if (node.lat < -90 || node.lat > 90 || node.lng < -180 || node.lng > 180) {
+        throw PackageFormatException(
+          '地图节点「${node.id}」经纬度超出范围',
+          source: mapFile,
+        );
+      }
+    }
+    return map;
   }
 }

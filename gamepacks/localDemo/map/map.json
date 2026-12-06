@@ -1,8 +1,13 @@
 {
-  "background": "",
+  "city": "上海",
+  "zoom": 13,
+  "center": { "lat": 31.2304, "lng": 121.4737 },
   "nodes": [
-    { "id": "n1", "x": 1, "y": 1, "layer": 0, "stageId": "s1", "label": "启程" },
-    { "id": "n2", "x": 3, "y": 1, "layer": 0, "stageId": "s2", "label": "岔路" },
-    { "id": "n3", "x": 5, "y": 1, "layer": 0, "stageId": "s3", "label": "结局" }
+    { "id": "n1", "lat": 31.2304, "lng": 121.4737, "label": "启程", "stageId": "s1", "address": "外滩 1 号" },
+    { "id": "n2", "lat": 31.2359, "lng": 121.4802, "label": "岔路", "stageId": "s2", "address": "南京东路" },
+    { "id": "n3", "lat": 31.2397, "lng": 121.4901, "label": "结局", "stageId": "s3", "address": "人民广场" }
+  ],
+  "paths": [
+    { "id": "walk", "nodes": ["n1", "n2", "n3"] }
   ]
 }

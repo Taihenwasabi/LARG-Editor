@@ -1,0 +1,8 @@
+{
+  "background": "",
+  "nodes": [
+    { "id": "n1", "x": 1, "y": 1, "layer": 0, "stageId": "s1", "label": "启程" },
+    { "id": "n2", "x": 3, "y": 1, "layer": 0, "stageId": "s2", "label": "岔路" },
+    { "id": "n3", "x": 5, "y": 1, "layer": 0, "stageId": "s3", "label": "结局" }
+  ]
+}

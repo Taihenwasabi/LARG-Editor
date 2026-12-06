@@ -10,12 +10,14 @@ import 'model/check.dart';
 import 'model/game_package.dart';
 import 'model/manifest.dart';
 import 'model/asset_ref.dart';
+import 'model/package_flow.dart';
 import 'model/package_map.dart';
 import 'model/route.dart';
 import 'model/stage.dart';
 import 'model/story_item.dart';
 import 'parse/asset_resolver.dart';
 import 'parse/check_parser.dart';
+import 'parse/flow_parser.dart';
 import 'parse/item_parser.dart';
 import 'parse/manifest_parser.dart';
 import 'parse/map_parser.dart';
@@ -60,10 +62,12 @@ class PackageLoader {
     final items = ItemParser.parse(source, packageName);
     final routes = RouteParser.parse(source, packageName);
     final map = MapParser.parse(source, packageName);
+    final flow = FlowParser.parse(source, packageName);
     final assets = _resolveAssets(packageName);
     _validateReferences(packageName, stages, checks, items);
     _validateRoutes(stages, routes);
     _validateMap(stages, map);
+    _validateFlow(stages, flow);
 
     sw.stop();
     final pkg = GamePackage(
@@ -75,6 +79,7 @@ class PackageLoader {
       items: items,
       routes: routes,
       map: map,
+      flow: flow,
       assets: assets,
       license: license,
       elapsedMs: sw.elapsedMilliseconds,
@@ -186,21 +191,42 @@ class PackageLoader {
     }
   }
 
-  /// 地图校验：节点 id 唯一、绑定的关卡存在。
   void _validateMap(List<Stage> stages, PackageMap map) {
     if (map.isEmpty) return;
     final stageIds = {for (final s in stages) s.id};
-    final seen = <String>{};
+    final nodeIds = <String>{};
     for (final node in map.nodes) {
       if (node.id.isEmpty) {
-        EngineLog.warn('地图里有节点缺少 id');
-        continue;
-      }
-      if (!seen.add(node.id)) {
-        EngineLog.warn('地图节点 id 重复：${node.id}');
+        EngineLog.warn('地理地图里有节点缺少 id');
+      } else if (!nodeIds.add(node.id)) {
+        EngineLog.warn('地理地图节点 id 重复：${node.id}');
       }
       if (node.stageId.isNotEmpty && !stageIds.contains(node.stageId)) {
-        EngineLog.warn('地图节点「${node.id}」绑定了不存在的关卡「${node.stageId}」');
+        EngineLog.warn(
+          '地理地图节点「${node.id}」绑定了不存在的关卡「${node.stageId}」',
+        );
+      }
+    }
+    for (final path in map.paths) {
+      if (path.id.isEmpty) {
+        EngineLog.warn('地理地图里有线路缺少 id');
+      }
+      for (final nodeId in path.nodes) {
+        if (!nodeIds.contains(nodeId)) {
+          EngineLog.warn('地理线路「${path.id}」引用了不存在的节点「$nodeId」');
+        }
+      }
+    }
+  }
+
+  void _validateFlow(List<Stage> stages, PackageFlow flow) {
+    if (flow.isEmpty) return;
+    final stageIds = {for (final s in stages) s.id};
+    for (final node in flow.nodes) {
+      if (node.stageId.isNotEmpty && !stageIds.contains(node.stageId)) {
+        EngineLog.warn(
+          '剧情网格节点「${node.id}」绑定了不存在的关卡「${node.stageId}」',
+        );
       }
     }
   }

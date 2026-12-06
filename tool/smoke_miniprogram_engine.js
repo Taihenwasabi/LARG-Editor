@@ -1,7 +1,7 @@
 // 产物冒烟测试：在 Node 里模拟小程序调用桥。
 //
 // 用法：node tool/smoke_miniprogram_engine.js
-// 覆盖：加载包 → 推进 → 选项 → 存档 → 读档 → 空选项关卡结局 → 随机复现。
+// 覆盖：加载包 → 地理地图/剧情网格 op → 推进 → 选项 → 存档 → 读档 → 空选项关卡结局 → 随机复现。
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -54,8 +54,18 @@ check('加载成功', loaded.ok, loaded.reason);
 check('拿到关卡数', loaded.stages > 0, `stages=${loaded.stages}`);
 check('带出路线', Array.isArray(loaded.routes) && loaded.routes.length > 0,
   JSON.stringify(loaded.routes));
-check('带出地图', loaded.map !== null && Array.isArray(loaded.map.nodes),
-  JSON.stringify(loaded.map));
+check('带出地理地图', loaded.map !== null && Array.isArray(loaded.map.paths) &&
+  typeof loaded.map.city === 'string', JSON.stringify(loaded.map));
+check('带出剧情网格', loaded.flow !== null && Array.isArray(loaded.flow.nodes),
+  JSON.stringify(loaded.flow));
+
+console.log('== 地图与剧情网格 op ==');
+const mapOp = call({ op: 'map' });
+check('map 返回地理地图', mapOp.ok && mapOp.map.nodes[0].lat === 31.2304 &&
+  mapOp.map.paths.length > 0, JSON.stringify(mapOp).slice(0, 160));
+const flowOp = call({ op: 'flow' });
+check('flow 返回网格剧情图', flowOp.ok && flowOp.flow.nodes[0].x === 1 &&
+  flowOp.flow.nodes[0].layer === 0, JSON.stringify(flowOp).slice(0, 160));
 
 console.log('== 路线 ==');
 const followed = call({ op: 'followRoute', routeId: 'mainline' });

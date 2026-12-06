@@ -84,17 +84,24 @@ void main() {
     });
   });
 
-  group('地图解析与校验', () {
+  group('地理地图解析与校验', () {
     test('解析 map/map.json', () {
       final source = _src({
         'basicInfo.json': _manifest,
         'stage/1.json': _stage('s1'),
-        'map/map.json':
-            '{"nodes":[{"id":"n1","x":0,"y":1,"layer":2,"stageId":"s1"}]}',
+        'map/map.json': '''
+{"city":"上海","zoom":13,"center":{"lat":31.2,"lng":121.4},
+ "nodes":[{"id":"n1","lat":31.2,"lng":121.4,"label":"启程","stageId":"s1","address":"外滩"}],
+ "paths":[{"id":"walk","nodes":["n1"]}]}''',
       });
       final pkg = PackageLoader(source: source).load('p');
-      expect(pkg.map.nodes.single.id, 'n1');
-      expect(pkg.map.nodes.single.layer, 2);
+      expect(pkg.map.city, '上海');
+      expect(pkg.map.zoom, 13);
+      expect(pkg.map.center.lat, 31.2);
+      expect(pkg.map.nodes.single.lat, 31.2);
+      expect(pkg.map.nodes.single.lng, 121.4);
+      expect(pkg.map.nodes.single.address, '外滩');
+      expect(pkg.map.paths.single.nodes, ['n1']);
     });
 
     test('没有地图不报错', () {
@@ -110,12 +117,86 @@ void main() {
       final source = _src({
         'basicInfo.json': _manifest,
         'stage/1.json': _stage('s1'),
-        'map/map.json': '{"nodes":[{"id":"n1","x":0,"y":0,"stageId":"ghost"}]}',
+        'map/map.json':
+            '{"nodes":[{"id":"n1","lat":31.2,"lng":121.4,"stageId":"ghost"}]}',
       });
       final pkg = PackageLoader(source: source).load('p');
       expect(
         PackDoctor.inspect(pkg).issues.map((i) => i.code),
-        contains('map.nodeStage'),
+        contains('geo.nodeStage'),
+      );
+    });
+
+    test('非法经纬度抛格式错误', () {
+      for (final bad in [
+        '{"nodes":[{"id":"n1","lat":91,"lng":0,"stageId":""}]}',
+        '{"nodes":[{"id":"n1","lat":0,"lng":-181,"stageId":""}]}',
+      ]) {
+        final source = _src({
+          'basicInfo.json': _manifest,
+          'stage/1.json': _stage('s1'),
+          'map/map.json': bad,
+        });
+        expect(
+          () => PackageLoader(source: source).load('p'),
+          throwsA(isA<PackageFormatException>()),
+        );
+      }
+    });
+
+    test('重复 id 与断链线路会被自检报出', () {
+      final source = _src({
+        'basicInfo.json': _manifest,
+        'stage/1.json': _stage('s1'),
+        'map/map.json': '''
+{"nodes":[{"id":"n1","lat":0,"lng":0,"stageId":"s1"},
+          {"id":"n1","lat":1,"lng":1,"stageId":""}],
+ "paths":[{"id":"walk","nodes":["ghost"]}]}''',
+      });
+      final codes = PackDoctor.inspect(
+        PackageLoader(source: source).load('p'),
+      ).issues.map((i) => i.code);
+      expect(codes, contains('geo.nodeDup'));
+      expect(codes, contains('geo.pathNode'));
+    });
+  });
+
+  group('剧情网格解析与校验', () {
+    test('解析 flow/flow.json', () {
+      final source = _src({
+        'basicInfo.json': _manifest,
+        'stage/1.json': _stage('s1'),
+        'flow/flow.json': '''
+{"background":"","nodes":[
+  {"id":"f1","x":1,"y":2,"layer":3,"stageId":"s1","label":"启程"}]}''',
+      });
+      final pkg = PackageLoader(source: source).load('p');
+      expect(pkg.flow.nodes.single.x, 1);
+      expect(pkg.flow.nodes.single.y, 2);
+      expect(pkg.flow.nodes.single.layer, 3);
+      expect(pkg.flow.isEmpty, isFalse);
+    });
+
+    test('没有 flow 不报错', () {
+      final source = _src({
+        'basicInfo.json': _manifest,
+        'stage/1.json': _stage('s1'),
+      });
+      expect(PackageLoader(source: source).load('p').flow.isEmpty, isTrue);
+    });
+
+    test('flow 节点绑定不存在的关卡会被自检报出', () {
+      final source = _src({
+        'basicInfo.json': _manifest,
+        'stage/1.json': _stage('s1'),
+        'flow/flow.json':
+            '{"nodes":[{"id":"f1","x":0,"y":0,"stageId":"ghost"}]}',
+      });
+      expect(
+        PackDoctor.inspect(
+          PackageLoader(source: source).load('p'),
+        ).issues.map((i) => i.code),
+        contains('flow.nodeStage'),
       );
     });
   });

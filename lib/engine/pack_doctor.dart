@@ -56,6 +56,7 @@ class PackDoctor {
     _checkFx(pkg, issues);
     _checkRoutes(pkg, issues);
     _checkMap(pkg, issues);
+    _checkFlow(pkg, issues);
     if (source != null) {
       _checkAssets(pkg, source, issues);
     }
@@ -105,29 +106,79 @@ class PackDoctor {
     }
   }
 
-  /// 地图校验：节点 id 唯一、绑定的关卡存在。
   static void _checkMap(GamePackage pkg, List<PackIssue> issues) {
     if (pkg.map.isEmpty) return;
     final stageIds = {for (final s in pkg.stages) s.id};
-    final seen = <String>{};
+    final nodeIds = <String>{};
     for (final node in pkg.map.nodes) {
       if (node.id.isEmpty) {
         issues.add(
-          const PackIssue('map.nodeId', '地图里有节点缺少 id', source: null),
+          const PackIssue('geo.nodeId', '地理地图里有节点缺少 id', source: null),
         );
-        continue;
-      }
-      if (!seen.add(node.id)) {
+      } else if (!nodeIds.add(node.id)) {
         issues.add(
-          PackIssue('map.nodeDup', '地图节点 id 重复：${node.id}', source: null),
+          PackIssue('geo.nodeDup', '地理地图节点 id 重复：${node.id}', source: null),
+        );
+      }
+      if (node.lat < -90 || node.lat > 90 || node.lng < -180 || node.lng > 180) {
+        issues.add(
+          PackIssue(
+            'geo.coordRange',
+            '地理地图节点「${node.id}」经纬度超出范围',
+            source: 'map/map.json',
+          ),
         );
       }
       if (node.stageId.isNotEmpty && !stageIds.contains(node.stageId)) {
         issues.add(
           PackIssue(
-            'map.nodeStage',
-            '地图节点「${node.id}」绑定了不存在的关卡「${node.stageId}」',
-            source: null,
+            'geo.nodeStage',
+            '地理地图节点「${node.id}」绑定了不存在的关卡「${node.stageId}」',
+            source: 'map/map.json',
+          ),
+        );
+      }
+    }
+    for (final path in pkg.map.paths) {
+      if (path.id.isEmpty) {
+        issues.add(
+          const PackIssue('geo.pathId', '地理地图里有线路缺少 id', source: 'map/map.json'),
+        );
+      }
+      for (final nodeId in path.nodes) {
+        if (!nodeIds.contains(nodeId)) {
+          issues.add(
+            PackIssue(
+              'geo.pathNode',
+              '地理线路「${path.id}」引用了不存在的节点「$nodeId」',
+              source: 'map/map.json',
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  static void _checkFlow(GamePackage pkg, List<PackIssue> issues) {
+    if (pkg.flow.isEmpty) return;
+    final stageIds = {for (final s in pkg.stages) s.id};
+    final seen = <String>{};
+    for (final node in pkg.flow.nodes) {
+      if (node.id.isEmpty) {
+        issues.add(
+          const PackIssue('flow.nodeId', '剧情网格里有节点缺少 id', source: null),
+        );
+      } else if (!seen.add(node.id)) {
+        issues.add(
+          PackIssue('flow.nodeDup', '剧情网格节点 id 重复：${node.id}', source: null),
+        );
+      }
+      if (node.stageId.isNotEmpty && !stageIds.contains(node.stageId)) {
+        issues.add(
+          PackIssue(
+            'flow.nodeStage',
+            '剧情网格节点「${node.id}」绑定了不存在的关卡「${node.stageId}」',
+            source: 'flow/flow.json',
           ),
         );
       }

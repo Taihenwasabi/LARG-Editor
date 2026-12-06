@@ -8,6 +8,7 @@ import '../security/license_verifier.dart';
 import 'asset_ref.dart';
 import 'check.dart';
 import 'manifest.dart';
+import 'package_flow.dart';
 import 'package_map.dart';
 import 'route.dart';
 import 'package_summary.dart';
@@ -35,8 +36,8 @@ class GamePackage {
   final Map<String, Route> routes;
   final List<AssetRef> assets;
 
-  /// 地图节点（可选；引擎只透传，不渲染）。
   final PackageMap map;
+  final PackageFlow flow;
   final LicenseResult license;
 
   /// 加载耗时（毫秒），用于汇总日志。
@@ -52,6 +53,7 @@ class GamePackage {
     this.routes = const {},
     this.assets = const [],
     this.map = PackageMap.empty,
+    this.flow = PackageFlow.empty,
     required this.license,
     required this.elapsedMs,
   });

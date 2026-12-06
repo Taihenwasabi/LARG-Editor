@@ -1,82 +1,121 @@
-/// 地图节点（可选扩展节）：给小程序画 2.5D 地图用。
-///
-/// 引擎只校验「节点引用的关卡存在」，**不解释坐标**——怎么投影、怎么点击，
-/// 完全由渲染端决定。这样 3DS 等不能画 2.5D 的端可以直接忽略本节。
-///
-/// 坐标制：整数网格 + 层（layer）。选网格而不是归一坐标，是因为玩家
-/// 点击命中在小程序里按格子算最稳，也最省事。
+/// 地理地图模型。
 library;
 
-/// 一个地图节点。
+class MapCenter {
+  final double lat;
+  final double lng;
+
+  const MapCenter({this.lat = 0, this.lng = 0});
+
+  factory MapCenter.fromJson(Map<String, dynamic> json) => MapCenter(
+    lat: (json['lat'] as num?)?.toDouble() ?? 0,
+    lng: (json['lng'] as num?)?.toDouble() ?? 0,
+  );
+
+  Map<String, dynamic> toJson() => {'lat': lat, 'lng': lng};
+}
+
 class MapNode {
   final String id;
-
-  /// 网格坐标。
-  final int x;
-  final int y;
-
-  /// 层（高度），用于 2.5D 等距投影时错位。
-  final int layer;
-
-  /// 绑定的关卡 id（可空；空表示纯装饰节点）。
-  final String stageId;
-
-  /// 节点名（可空，用于地图上短标签）。
+  final double lat;
+  final double lng;
   final String label;
+  final String stageId;
+  final String address;
 
   const MapNode({
     required this.id,
-    required this.x,
-    required this.y,
-    this.layer = 0,
-    this.stageId = '',
+    required this.lat,
+    required this.lng,
     this.label = '',
+    this.stageId = '',
+    this.address = '',
   });
 
   factory MapNode.fromJson(Map<String, dynamic> json) => MapNode(
     id: (json['id'] ?? '').toString(),
-    x: (json['x'] as num?)?.toInt() ?? 0,
-    y: (json['y'] as num?)?.toInt() ?? 0,
-    layer: (json['layer'] as num?)?.toInt() ?? 0,
-    stageId: (json['stageId'] ?? '').toString(),
+    lat: (json['lat'] as num?)?.toDouble() ?? 0,
+    lng: (json['lng'] as num?)?.toDouble() ?? 0,
     label: (json['label'] ?? '').toString(),
+    stageId: (json['stageId'] ?? '').toString(),
+    address: (json['address'] ?? '').toString(),
   );
 
   Map<String, dynamic> toJson() => {
     'id': id,
-    'x': x,
-    'y': y,
-    'layer': layer,
-    if (stageId.isNotEmpty) 'stageId': stageId,
-    if (label.isNotEmpty) 'label': label,
+    'lat': lat,
+    'lng': lng,
+    'label': label,
+    'stageId': stageId,
+    if (address.isNotEmpty) 'address': address,
   };
 }
 
-/// 一个包的地图（可选）。
-class PackageMap {
-  final List<MapNode> nodes;
-  final String background;
+class MapPath {
+  final String id;
+  final List<String> nodes;
 
-  const PackageMap({this.nodes = const [], this.background = ''});
+  const MapPath({required this.id, this.nodes = const []});
+
+  factory MapPath.fromJson(Map<String, dynamic> json) => MapPath(
+    id: (json['id'] ?? '').toString(),
+    nodes: [
+      if (json['nodes'] is List)
+        for (final e in json['nodes'] as List)
+          if (e != null) e.toString(),
+    ],
+  );
+
+  Map<String, dynamic> toJson() => {'id': id, 'nodes': nodes};
+}
+
+class PackageMap {
+  final String city;
+  final double zoom;
+  final MapCenter center;
+  final List<MapNode> nodes;
+  final List<MapPath> paths;
+
+  const PackageMap({
+    this.city = '',
+    this.zoom = 0,
+    this.center = const MapCenter(),
+    this.nodes = const [],
+    this.paths = const [],
+  });
 
   static const PackageMap empty = PackageMap();
 
-  bool get isEmpty => nodes.isEmpty;
+  bool get isEmpty => nodes.isEmpty && paths.isEmpty;
 
   factory PackageMap.fromJson(Map<String, dynamic> json) {
-    final raw = json['nodes'];
+    final rawNodes = json['nodes'];
+    final rawPaths = json['paths'];
+    final rawCenter = json['center'];
     return PackageMap(
+      city: (json['city'] ?? '').toString(),
+      zoom: (json['zoom'] as num?)?.toDouble() ?? 0,
+      center: rawCenter is Map
+          ? MapCenter.fromJson(Map<String, dynamic>.from(rawCenter))
+          : const MapCenter(),
       nodes: [
-        if (raw is List)
-          for (final e in raw)
+        if (rawNodes is List)
+          for (final e in rawNodes)
             if (e is Map) MapNode.fromJson(Map<String, dynamic>.from(e)),
       ],
-      background: (json['background'] ?? '').toString(),
+      paths: [
+        if (rawPaths is List)
+          for (final e in rawPaths)
+            if (e is Map) MapPath.fromJson(Map<String, dynamic>.from(e)),
+      ],
     );
   }
 
   Map<String, dynamic> toJson() => {
+    'city': city,
+    'zoom': zoom,
+    'center': center.toJson(),
     'nodes': [for (final n in nodes) n.toJson()],
-    if (background.isNotEmpty) 'background': background,
+    'paths': [for (final p in paths) p.toJson()],
   };
 }
