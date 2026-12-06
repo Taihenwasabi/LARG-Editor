@@ -161,6 +161,8 @@ const authFail = (() => {
   return call({ op: 'aiConsume', token: p.token, statusCode: 401, body: '' });
 })();
 check('401 归为鉴权失败', authFail.ok === false && authFail.code === 'AI_AUTHFAILED', JSON.stringify(authFail));
+const notConfigured = call({ op: 'aiPrepare', checkId: 'a1', question: 'q', answer: 'a', now: 1, config: {} });
+check('未配置归为 AI_NOT_CONFIGURED', notConfigured.ok === false && notConfigured.code === 'AI_NOT_CONFIGURED', JSON.stringify(notConfigured));
 
 console.log('== 云存档决策 ==');
 const plan1 = call({ op: 'syncPlan', packageId: 'p', localSlots: [] });

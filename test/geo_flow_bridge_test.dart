@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:larg_editor/engine/ai/ai_types.dart';
 import 'package:larg_editor/engine/bridge_protocol.dart';
 import 'package:larg_editor/engine/model/check.dart';
 import 'package:larg_editor/engine/model/game_package.dart';
@@ -36,6 +37,7 @@ const _geo = '''
  "paths":[{"id":"walk","nodes":["n1"]}]}''';
 const _flow =
     '{"background":"bg","nodes":[{"id":"f1","x":1,"y":2,"layer":3,"stageId":"s1"}]}';
+const _aiCheck = '{"type":"text_answer","ai_points":["要点"]}';
 
 GamePackage _package({PackageMap? map, PackageFlow? flow}) => GamePackage(
   name: 'p',
@@ -108,5 +110,82 @@ void main() {
     expect(flowed['flow']['background'], 'bg');
     expect(flowed['flow']['nodes'][0]['y'], 2);
     expect(flowed['flow']['nodes'][0]['layer'], 3);
+  });
+
+  test('AiFailure 到桥错误码映射固定', () {
+    expect(aiFailureCode(AiFailure.notConfigured), 'AI_NOT_CONFIGURED');
+    expect(aiFailureCode(AiFailure.timeout), 'AI_TIMEOUT');
+    expect(aiFailureCode(AiFailure.rateLimited), 'AI_RATELIMITED');
+    expect(aiFailureCode(AiFailure.authFailed), 'AI_AUTHFAILED');
+    expect(aiFailureCode(AiFailure.serverError), 'AI_SERVERERROR');
+    expect(aiFailureCode(AiFailure.malformedResponse), 'AI_MALFORMEDRESPONSE');
+    expect(aiFailureCode(AiFailure.rejectedByPolicy), 'AI_REJECTEDBYPOLICY');
+    expect(aiFailureCode(AiFailure.unknown), 'AI_UNKNOWN');
+  });
+
+  test('aiPrepare 未配置返回 AI_NOT_CONFIGURED', () {
+    _load({
+      'basicInfo.json': _manifest,
+      'stage/1.json': _stage,
+      'check/a1.json': _aiCheck,
+    });
+    final result = _call({
+      'op': 'aiPrepare',
+      'checkId': 'a1',
+      'question': 'q',
+      'answer': 'a',
+      'now': 1,
+      'config': {},
+    });
+    expect(result['ok'], isFalse);
+    expect(result['code'], 'AI_NOT_CONFIGURED');
+  });
+
+  test('aiConsume 失败码与映射一致', () {
+    _load({
+      'basicInfo.json': _manifest,
+      'stage/1.json': _stage,
+      'check/a1.json': _aiCheck,
+    });
+    String token() {
+      final prepared = _call({
+        'op': 'aiPrepare',
+        'checkId': 'a1',
+        'question': 'q',
+        'answer': 'a',
+        'now': 1,
+        'config': {
+          'baseUrl': 'https://x',
+          'model': 'm',
+          'apiKey': 'k',
+        },
+      });
+      expect(prepared['ok'], isTrue, reason: jsonEncode(prepared));
+      return prepared['token'] as String;
+    }
+
+    for (final probe in [
+      (401, 'AI_AUTHFAILED'),
+      (429, 'AI_RATELIMITED'),
+      (0, 'AI_TIMEOUT'),
+      (500, 'AI_SERVERERROR'),
+      (200, 'AI_MALFORMEDRESPONSE'),
+    ]) {
+      final result = _call({
+        'op': 'aiConsume',
+        'token': token(),
+        'statusCode': probe.$1,
+        'body': '{}',
+      });
+      expect(result['ok'], isFalse);
+      expect(result['code'], probe.$2, reason: jsonEncode(result));
+    }
+    final unknown = _call({
+      'op': 'aiConsume',
+      'token': '不存在',
+      'statusCode': 200,
+      'body': '{}',
+    });
+    expect(unknown['code'], 'AI_UNKNOWN');
   });
 }

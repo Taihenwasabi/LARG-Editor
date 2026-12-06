@@ -27,6 +27,19 @@ String _ok(Map<String, dynamic> extra) => jsonEncode({'ok': true, ...extra});
 String _fail(String code, String reason) =>
     jsonEncode({'ok': false, 'code': code, 'reason': reason});
 
+const Map<AiFailure, String> _aiFailureCodes = {
+  AiFailure.notConfigured: 'AI_NOT_CONFIGURED',
+  AiFailure.timeout: 'AI_TIMEOUT',
+  AiFailure.rateLimited: 'AI_RATELIMITED',
+  AiFailure.authFailed: 'AI_AUTHFAILED',
+  AiFailure.serverError: 'AI_SERVERERROR',
+  AiFailure.malformedResponse: 'AI_MALFORMEDRESPONSE',
+  AiFailure.rejectedByPolicy: 'AI_REJECTEDBYPOLICY',
+  AiFailure.unknown: 'AI_UNKNOWN',
+};
+
+String aiFailureCode(AiFailure failure) => _aiFailureCodes[failure]!;
+
 const int _maxInputBytes = 2 * 1024 * 1024;
 
 String dispatch(String inputJson) {
@@ -282,7 +295,7 @@ String dispatch(String inputJson) {
             'request': prepared.request.toJson(),
           });
         } on AiFormatException catch (e) {
-          return _fail('AI_NOT_CONFIGURED', e.message);
+          return _fail(aiFailureCode(AiFailure.notConfigured), e.message);
         }
       }
 
@@ -295,7 +308,7 @@ String dispatch(String inputJson) {
         if (!res.ok) {
           return jsonEncode({
             'ok': false,
-            'code': 'AI_${(res.failure ?? AiFailure.unknown).name.toUpperCase()}',
+            'code': aiFailureCode(res.failure ?? AiFailure.unknown),
             'reason': res.reason ?? '',
           });
         }
