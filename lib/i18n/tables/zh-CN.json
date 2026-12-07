@@ -327,6 +327,7 @@
     "basic.price": "价格",
     "basic.createTime": "创建时间",
     "basic.age": "年龄分级",
+    "basic.allowReplay": "允许回溯（1/0）",
     "basic.publicKey": "授权公钥",
     "basic.artStyle": "美术风格",
     "basic.map": "地图图片",

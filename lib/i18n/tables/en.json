@@ -327,6 +327,7 @@
     "basic.price": "Price",
     "basic.createTime": "Create Time",
     "basic.age": "Age Rating",
+    "basic.allowReplay": "Allow Replay (1/0)",
     "basic.publicKey": "Public Key",
     "basic.artStyle": "Art Style",
     "basic.map": "Map Image",

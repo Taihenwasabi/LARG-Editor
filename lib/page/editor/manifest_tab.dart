@@ -88,6 +88,43 @@ class ManifestTab extends StatelessWidget {
             ),
           ],
         ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  t('editor.basic.allowReplay'),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              SegmentedButton<int>(
+                showSelectedIcon: false,
+                style: const ButtonStyle(
+                  visualDensity: VisualDensity.compact,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                segments: [
+                  ButtonSegment(
+                    value: 1,
+                    label: const Text('1'),
+                    tooltip: t('common.yes'),
+                  ),
+                  ButtonSegment(
+                    value: 0,
+                    label: const Text('0'),
+                    tooltip: t('common.no'),
+                  ),
+                ],
+                selected: {m.allowReplay == 0 ? 0 : 1},
+                onSelectionChanged: (s) {
+                  m.allowReplay = s.first;
+                  pack.notify();
+                },
+              ),
+            ],
+          ),
+        ),
         LabeledTextField(
           label: t('editor.basic.publicKey'),
           initial: m.publicKey,

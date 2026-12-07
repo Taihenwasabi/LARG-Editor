@@ -68,6 +68,9 @@ class EditableManifest {
   String official;
 
 
+  int allowReplay;
+
+
   final Map<String, dynamic> _extras;
 
   EditableManifest({
@@ -81,6 +84,7 @@ class EditableManifest {
     this.map = '',
     this.id = '',
     this.official = 'no',
+    this.allowReplay = 1,
     List<EditableButtonCoord>? buttonCoordinates,
     Map<String, dynamic>? extras,
   }) : buttonCoordinates = buttonCoordinates ?? <EditableButtonCoord>[],
@@ -106,6 +110,7 @@ class EditableManifest {
     'id',
     'official',
     'Official',
+    'allowReplay',
   };
 
   factory EditableManifest.fromJson(Map<String, dynamic> j) {
@@ -135,9 +140,15 @@ class EditableManifest {
       map: (j['map'] ?? j['mapImage'] ?? '').toString(),
       id: (j['Id'] ?? j['id'] ?? '').toString(),
       official: (j['official'] ?? j['Official'] ?? 'no').toString(),
+      allowReplay: _parseAllowReplay(j['allowReplay']),
       buttonCoordinates: buttons,
       extras: extras,
     );
+  }
+
+  static int _parseAllowReplay(dynamic raw) {
+    if (raw is num && (raw == 0 || raw == 1)) return raw.toInt();
+    return 1;
   }
 
   Map<String, dynamic> toJson() => {
@@ -153,6 +164,7 @@ class EditableManifest {
     'map': map,
     'Id': id,
     'official': official,
+    'allowReplay': allowReplay,
   };
 
   EditableManifest clone() => EditableManifest.fromJson(toJson());

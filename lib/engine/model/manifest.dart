@@ -5,6 +5,8 @@
 /// AndroidManifest.xml。
 library;
 
+import '../engine_exception.dart';
+
 /// 单个可点击按钮的坐标（图片原始像素坐标系）。
 class ButtonCoordinate {
   final int id;
@@ -49,6 +51,8 @@ class Manifest {
   /// 是否官方包：'yes' / 'no'（basicInfo `official`）；缺省 'no'。
   final String official;
 
+  final int allowReplay;
+
   const Manifest({
     required this.gameName,
     required this.introduction,
@@ -62,6 +66,7 @@ class Manifest {
     this.mapImage = '',
     this.id = '',
     this.official = 'no',
+    this.allowReplay = 1,
   });
 
   /// 是否声明为官方包（仅精确 'yes'）。
@@ -91,11 +96,22 @@ class Manifest {
       mapImage: (json['map'] ?? json['mapImage'] ?? '').toString(),
       id: (json['Id'] ?? json['id'] ?? '').toString(),
       official: (json['official'] ?? json['Official'] ?? 'no').toString(),
+      allowReplay: _parseAllowReplay(json['allowReplay']),
+    );
+  }
+
+  static int _parseAllowReplay(dynamic raw) {
+    if (raw == null) return 1;
+    if (raw is num && (raw == 0 || raw == 1)) return raw.toInt();
+    throw PackageFormatException(
+      'basicInfo.allowReplay 只能是整数 0 或 1，实际为 $raw（${raw.runtimeType}）',
+      source: 'basicInfo.json',
     );
   }
 
   @override
   String toString() =>
       '$gameName | price=$price age=$ageAppropriateness artStyle=$artStyle '
-      'points=$points buttons=${buttonCoordinates.length}';
+      'points=$points buttons=${buttonCoordinates.length} '
+      'allowReplay=$allowReplay';
 }

@@ -327,6 +327,7 @@
     "basic.price": "価格",
     "basic.createTime": "作成日",
     "basic.age": "年齢制限",
+    "basic.allowReplay": "リプレイ許可（1/0）",
     "basic.publicKey": "公開鍵",
     "basic.artStyle": "アートスタイル",
     "basic.map": "マップ画像",

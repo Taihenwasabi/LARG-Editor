@@ -71,6 +71,7 @@ String dispatch(String inputJson) {
           return _ok({
             'stages': pack.stages.length,
             'gameName': pack.manifest.gameName,
+            'allowReplay': pack.manifest.allowReplay,
             'routes': [
               for (final r in pack.routes.values)
                 {

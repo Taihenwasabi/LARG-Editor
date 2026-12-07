@@ -238,6 +238,14 @@ class PackDoctor {
         const PackIssue('manifest.id', '包 id（Id）为空，正式发布前建议补上'),
       );
     }
+    if (m.allowReplay != 0 && m.allowReplay != 1) {
+      issues.add(
+        const PackIssue(
+          'manifest.allowReplay',
+          '回溯开关 allowReplay 只能是整数 0 或 1',
+        ),
+      );
+    }
   }
 
   static void _checkStageLinks(GamePackage pkg, List<PackIssue> issues) {

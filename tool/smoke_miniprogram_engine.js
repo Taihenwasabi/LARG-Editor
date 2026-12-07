@@ -52,6 +52,7 @@ console.log('== 加载 ==');
 const loaded = call({ op: 'load', packName: 'localDemo', files: readPack('localDemo') });
 check('加载成功', loaded.ok, loaded.reason);
 check('拿到关卡数', loaded.stages > 0, `stages=${loaded.stages}`);
+check('带出回溯开关', loaded.allowReplay === 1, `allowReplay=${loaded.allowReplay}`);
 check('带出路线', Array.isArray(loaded.routes) && loaded.routes.length > 0,
   JSON.stringify(loaded.routes));
 check('带出地理地图', loaded.map !== null && Array.isArray(loaded.map.paths) &&
