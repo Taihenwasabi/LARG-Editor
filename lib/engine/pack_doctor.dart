@@ -55,7 +55,7 @@ class PackDoctor {
     _checkItemLinks(pkg, issues);
     _checkFx(pkg, issues);
     _checkRoutes(pkg, issues);
-    _checkMap(pkg, issues);
+    _checkMap(pkg, issues, source);
     _checkFlow(pkg, issues);
     if (source != null) {
       _checkAssets(pkg, source, issues);
@@ -106,25 +106,47 @@ class PackDoctor {
     }
   }
 
-  static void _checkMap(GamePackage pkg, List<PackIssue> issues) {
+  static void _checkMap(
+    GamePackage pkg,
+    List<PackIssue> issues,
+    PackageSource? source,
+  ) {
     if (pkg.map.isEmpty) return;
+    final image = pkg.map.image.trim();
+    if (image.isNotEmpty) {
+      final exists = source != null
+          ? source.fileExists(pkg.name, image)
+          : pkg.assets.any((a) => a.relativePath == image);
+      if (!exists) {
+        issues.add(
+          PackIssue(
+            'map.imagePath',
+            '地图底图「$image」在包内不存在',
+            source: 'map/map.json',
+          ),
+        );
+      }
+    }
     final stageIds = {for (final s in pkg.stages) s.id};
     final nodeIds = <String>{};
     for (final node in pkg.map.nodes) {
       if (node.id.isEmpty) {
         issues.add(
-          const PackIssue('geo.nodeId', '地理地图里有节点缺少 id', source: null),
+          const PackIssue('map.nodeId', '图片地图里有节点缺少 id', source: null),
         );
       } else if (!nodeIds.add(node.id)) {
         issues.add(
-          PackIssue('geo.nodeDup', '地理地图节点 id 重复：${node.id}', source: null),
+          PackIssue('map.nodeDup', '图片地图节点 id 重复：${node.id}', source: null),
         );
       }
-      if (node.lat < -90 || node.lat > 90 || node.lng < -180 || node.lng > 180) {
+      if (node.x < 0 ||
+          node.x > pkg.map.width ||
+          node.y < 0 ||
+          node.y > pkg.map.height) {
         issues.add(
           PackIssue(
-            'geo.coordRange',
-            '地理地图节点「${node.id}」经纬度超出范围',
+            'map.coordRange',
+            '图片地图节点「${node.id}」像素坐标超出图片范围',
             source: 'map/map.json',
           ),
         );
@@ -132,8 +154,8 @@ class PackDoctor {
       if (node.stageId.isNotEmpty && !stageIds.contains(node.stageId)) {
         issues.add(
           PackIssue(
-            'geo.nodeStage',
-            '地理地图节点「${node.id}」绑定了不存在的关卡「${node.stageId}」',
+            'map.nodeStage',
+            '图片地图节点「${node.id}」绑定了不存在的关卡「${node.stageId}」',
             source: 'map/map.json',
           ),
         );
@@ -142,15 +164,15 @@ class PackDoctor {
     for (final path in pkg.map.paths) {
       if (path.id.isEmpty) {
         issues.add(
-          const PackIssue('geo.pathId', '地理地图里有线路缺少 id', source: 'map/map.json'),
+          const PackIssue('map.pathId', '图片地图里有连线缺少 id', source: 'map/map.json'),
         );
       }
       for (final nodeId in path.nodes) {
         if (!nodeIds.contains(nodeId)) {
           issues.add(
             PackIssue(
-              'geo.pathNode',
-              '地理线路「${path.id}」引用了不存在的节点「$nodeId」',
+              'map.pathNode',
+              '地图连线「${path.id}」引用了不存在的节点「$nodeId」',
               source: 'map/map.json',
             ),
           );

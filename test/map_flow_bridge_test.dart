@@ -31,10 +31,10 @@ Map<String, dynamic> _load(Map<String, String> files) {
 
 const _manifest = '{"gameName":"t","Id":"p"}';
 const _stage = '{"id":"s1","lines":[{"type":"narration","text":"x"}]}';
-const _geo = '''
-{"city":"测试","zoom":10,"center":{"lat":1.5,"lng":2.5},
- "nodes":[{"id":"n1","lat":1.5,"lng":2.5,"label":"启程","stageId":"s1","address":"甲"}],
- "paths":[{"id":"walk","nodes":["n1"]}]}''';
+const _imageMap = '''
+{"image":"assets/picture/map.png","width":1024,"height":768,
+ "nodes":[{"id":"n1","label":"启程","x":128,"y":256,"stageId":"s1","address":"甲"}],
+ "paths":[{"id":"walk","name":"主路","nodes":["n1"]}]}''';
 const _flow =
     '{"background":"bg","nodes":[{"id":"f1","x":1,"y":2,"layer":3,"stageId":"s1"}]}';
 const _aiCheck = '{"type":"text_answer","ai_points":["要点"]}';
@@ -61,48 +61,77 @@ GamePackage _package({PackageMap? map, PackageFlow? flow}) => GamePackage(
 );
 
 void main() {
-  test('PackDoctor 报出地理坐标越界', () {
+  test('PackDoctor 报出像素坐标越界', () {
     final report = PackDoctor.inspect(
       _package(
-        map: PackageMap(
-          nodes: [const MapNode(id: 'n1', lat: 91, lng: 0)],
+        map: const PackageMap(
+          image: 'assets/picture/map.png',
+          width: 1024,
+          height: 768,
+          nodes: [MapNode(id: 'n1', x: 2000, y: 10)],
         ),
       ),
     );
-    expect(report.issues.map((e) => e.code), contains('geo.coordRange'));
+    expect(report.issues.map((e) => e.code), contains('map.coordRange'));
   });
 
-  test('桥 load 同时带出地理地图与剧情网格', () {
+  test('桥 load 同时带出图片地图与剧情网格', () {
     final loaded = _load({
       'basicInfo.json': _manifest,
       'stage/1.json': _stage,
-      'map/map.json': _geo,
+      'map/map.json': _imageMap,
       'flow/flow.json': _flow,
     });
-    expect(loaded['map']['city'], '测试');
+    expect(loaded['map']['image'], 'assets/picture/map.png');
+    expect(loaded['map']['width'], 1024);
     expect(loaded['map']['paths'][0]['nodes'], ['n1']);
     expect(loaded['flow']['nodes'][0]['x'], 1);
     expect(loaded['flow']['nodes'][0]['layer'], 3);
   });
 
-  test('桥 map op 返回地理地图', () {
+  test('桥 map op 返回图片地图且无经纬度字段', () {
     _load({
       'basicInfo.json': _manifest,
       'stage/1.json': _stage,
-      'map/map.json': _geo,
+      'map/map.json': _imageMap,
       'flow/flow.json': _flow,
     });
     final mapped = _call({'op': 'map'});
     expect(mapped['ok'], isTrue);
-    expect(mapped['map']['nodes'][0]['lat'], 1.5);
-    expect(mapped['map']['center']['lng'], 2.5);
+    final map = mapped['map'] as Map<String, dynamic>;
+    expect(map['nodes'][0]['x'], 128);
+    expect(map['nodes'][0]['y'], 256);
+    expect(map['height'], 768);
+    expect(map.containsKey('lat'), isFalse);
+    expect(map.containsKey('lng'), isFalse);
+    expect(map.containsKey('city'), isFalse);
+    expect(map.containsKey('zoom'), isFalse);
+    expect(map.containsKey('center'), isFalse);
+    expect(mapped['mapImage'], 'assets/picture/map.png');
+  });
+
+  test('底图路径以 map/map.json.image 为准', () {
+    final loaded = _load({
+      'basicInfo.json': '{"gameName":"t","Id":"p","map":"assets/picture/other.png"}',
+      'stage/1.json': _stage,
+      'map/map.json': _imageMap,
+    });
+    expect(loaded['mapImage'], 'assets/picture/map.png');
+  });
+
+  test('没有地图节时回落到 basicInfo.map', () {
+    final loaded = _load({
+      'basicInfo.json': '{"gameName":"t","Id":"p","map":"assets/picture/only.png"}',
+      'stage/1.json': _stage,
+    });
+    expect(loaded['mapImage'], 'assets/picture/only.png');
   });
 
   test('桥 flow op 返回网格剧情图', () {
     _load({
       'basicInfo.json': _manifest,
       'stage/1.json': _stage,
-      'map/map.json': _geo,
+      'map/map.json': _imageMap,
       'flow/flow.json': _flow,
     });
     final flowed = _call({'op': 'flow'});

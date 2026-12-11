@@ -330,7 +330,7 @@
     "basic.allowReplay": "允许回溯（1/0）",
     "basic.publicKey": "授权公钥",
     "basic.artStyle": "美术风格",
-    "basic.map": "地图图片",
+    "basic.map": "地图底图",
     "basic.buttons": "按钮坐标",
     "basic.button.add": "添加按钮",
     "basic.button.id": "编号",

@@ -197,23 +197,23 @@ class PackageLoader {
     final nodeIds = <String>{};
     for (final node in map.nodes) {
       if (node.id.isEmpty) {
-        EngineLog.warn('地理地图里有节点缺少 id');
+        EngineLog.warn('图片地图里有节点缺少 id');
       } else if (!nodeIds.add(node.id)) {
-        EngineLog.warn('地理地图节点 id 重复：${node.id}');
+        EngineLog.warn('图片地图节点 id 重复：${node.id}');
       }
       if (node.stageId.isNotEmpty && !stageIds.contains(node.stageId)) {
         EngineLog.warn(
-          '地理地图节点「${node.id}」绑定了不存在的关卡「${node.stageId}」',
+          '图片地图节点「${node.id}」绑定了不存在的关卡「${node.stageId}」',
         );
       }
     }
     for (final path in map.paths) {
       if (path.id.isEmpty) {
-        EngineLog.warn('地理地图里有线路缺少 id');
+        EngineLog.warn('图片地图里有连线缺少 id');
       }
       for (final nodeId in path.nodes) {
         if (!nodeIds.contains(nodeId)) {
-          EngineLog.warn('地理线路「${path.id}」引用了不存在的节点「$nodeId」');
+          EngineLog.warn('地图连线「${path.id}」引用了不存在的节点「$nodeId」');
         }
       }
     }

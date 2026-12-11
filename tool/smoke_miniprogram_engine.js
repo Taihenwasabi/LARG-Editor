@@ -55,15 +55,20 @@ check('拿到关卡数', loaded.stages > 0, `stages=${loaded.stages}`);
 check('带出回溯开关', loaded.allowReplay === 1, `allowReplay=${loaded.allowReplay}`);
 check('带出路线', Array.isArray(loaded.routes) && loaded.routes.length > 0,
   JSON.stringify(loaded.routes));
-check('带出地理地图', loaded.map !== null && Array.isArray(loaded.map.paths) &&
-  typeof loaded.map.city === 'string', JSON.stringify(loaded.map));
+check('带出图片地图', loaded.map !== null && Array.isArray(loaded.map.paths) &&
+  typeof loaded.map.image === 'string' && loaded.map.width > 0 &&
+  loaded.map.height > 0, JSON.stringify(loaded.map));
 check('带出剧情网格', loaded.flow !== null && Array.isArray(loaded.flow.nodes),
   JSON.stringify(loaded.flow));
 
 console.log('== 地图与剧情网格 op ==');
 const mapOp = call({ op: 'map' });
-check('map 返回地理地图', mapOp.ok && mapOp.map.nodes[0].lat === 31.2304 &&
+check('map 返回图片地图', mapOp.ok && mapOp.map.image === 'assets/picture/map.png' &&
+  mapOp.map.nodes[0].x === 220 && mapOp.map.nodes[0].y === 180 &&
   mapOp.map.paths.length > 0, JSON.stringify(mapOp).slice(0, 160));
+check('map 不带经纬度字段', !('lat' in mapOp.map) && !('lng' in mapOp.map) &&
+  !('city' in mapOp.map) && !('zoom' in mapOp.map) && !('center' in mapOp.map),
+  JSON.stringify(mapOp.map).slice(0, 160));
 const flowOp = call({ op: 'flow' });
 check('flow 返回网格剧情图', flowOp.ok && flowOp.flow.nodes[0].x === 1 &&
   flowOp.flow.nodes[0].layer === 0, JSON.stringify(flowOp).slice(0, 160));

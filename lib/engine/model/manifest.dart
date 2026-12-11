@@ -41,8 +41,8 @@ class Manifest {
   /// 积分名（如"苹果币"），用于节点/排名/存档显示；缺省"积分"。
   final String points;
 
-  /// 地图图片相对包根路径（如 `assets/picture/map.png`）；缺省空串。
-  /// gameMap 界面优先用它作为底图（放在游戏包 assets 内），空则回退到 App 自带图。
+  /// 地图底图相对包根路径（如 `assets/picture/map.png`）；缺省空串。
+  /// 与 `map/map.json` 的 `image` 同义，两处都有时以 `map/map.json.image` 为准。
   final String mapImage;
 
   /// 游戏唯一 id（basicInfo `Id`）；缺省空串。官方包据此比对合法名单。

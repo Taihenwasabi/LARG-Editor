@@ -18,7 +18,7 @@
   check/*.json            校验声明（可选，被 stage 引用时必需）
   item/*.json             剧情物品（可选）
   routes/*.json           预设路线（可选，v3）
-  map/map.json            地理地图（可选，v3）
+  map/map.json            图片地图（可选，v3）
   flow/flow.json          剧情网格（可选，v3）
   assets/                 素材（可选）
     picture/  audio/  video/  model/
@@ -47,7 +47,7 @@
 | `PublicKey` | string | 否 | 资格校验公钥。兼容 `publicKey` |
 | `artStyle` | string | 否 | 美术风格标识，调用端内置对应风格 |
 | `points` | string | 否 | 积分名（如「苹果币」），缺省「积分」 |
-| `map` | string | 否 | 地图图片相对路径。兼容 `mapImage` |
+| `map` | string | 否 | 地图底图相对路径。兼容 `mapImage`。与 `map/map.json` 的 `image` 同义，两处都有时以 `map/map.json.image` 为准 |
 | `allowReplay` | int | 否 | 回溯开关（v3）：`1` = 允许回溯、`0` = 禁止回溯；缺省 `1`。整包粒度，不按关卡：为 `0` 时**整包所有节点都不可回溯**（已游玩节点也不能回看），未游玩节点在任何取值下都恒不可回溯。只允许整数 `0` / `1`，其它值报包错误 |
 | `buttonCoordinates` | array | 否 | 可点击按钮坐标，见下 |
 
@@ -339,9 +339,10 @@
 - [ ] `basicInfo.json` 的 `Id` / `gameName` 非空
 - [ ] 素材来源已登记进 `NOTICE`
 - [ ] （v2）特效取值在词表内；`target: sprite:<slot>` 在本关有对应立绘
-- [ ] （v3）`geo.coordRange`：`map/map.json` 经纬度在 -90..90 / -180..180
-- [ ] （v3）`geo.nodeStage`：地理节点 `stageId` 存在或为空
-- [ ] （v3）`geo.nodeDup`：地理节点 id 唯一
+- [ ] （v3）`map.coordRange`：`map/map.json` 节点像素坐标在 `0..width` / `0..height`
+- [ ] （v3）`map.nodeStage`：图片地图节点 `stageId` 存在或为空
+- [ ] （v3）`map.nodeDup`：图片地图节点 id 唯一
+- [ ] （v3）`map.imagePath`：`map/map.json` 的 `image` 指向的文件在包内存在
 - [ ] （v3）`flow.nodeStage`：剧情网格节点 `stageId` 存在或为空
 
 ---
@@ -436,48 +437,53 @@
 
 ---
 
-## 11. map/map.json 地理地图（v3，可选）
+## 11. map/map.json 图片地图（v3，可选）
 
-给能画地理地图的端（小程序）用。引擎只校验结构与引用，**不解释投影**；
-不能画地图的端直接忽略。
+底图是**游戏包作者提供的一张图片**，节点坐标是**这张图上的像素坐标**
+（原点左上，x 向右、y 向下）。引擎只校验结构与引用，**不解释缩放、不做投影、
+不做经纬度换算**；不能画地图的端直接忽略本节。
 
 ```jsonc
 {
-  "city": "上海",
-  "zoom": 13,
-  "center": { "lat": 31.2304, "lng": 121.4737 },
+  "image": "assets/picture/city.webp",
+  "width": 2048,
+  "height": 1536,
   "nodes": [
     {
       "id": "n1",
-      "lat": 31.2304,
-      "lng": 121.4737,
       "label": "启程",
+      "x": 320,
+      "y": 640,
       "stageId": "s1",
       "address": "外滩 1 号"
     }
   ],
   "paths": [
-    { "id": "line1", "nodes": ["n1", "n2"] }
+    { "id": "line1", "name": "主路", "nodes": ["n1", "n2"] }
   ]
 }
 ```
 
 顶层字段：
 
-| 字段 | 类型 | 说明 |
-|---|---|---|
-| `city` | string | 城市名，缺省空串 |
-| `zoom` | number | 地图缩放级别，缺省 0 |
-| `center` | object | `{ "lat": number, "lng": number }`，中心点 |
-| `nodes` | array | 地理节点，见下 |
-| `paths` | array | 地理线路，见下 |
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `image` | string | 是 | 底图相对包根路径，如 `assets/picture/city.webp` |
+| `width` | number | 是 | 底图**图片像素宽度**，必须 > 0 |
+| `height` | number | 是 | 底图**图片像素高度**，必须 > 0 |
+| `nodes` | array | 否 | 图片地图节点，见下 |
+| `paths` | array | 否 | 地图连线，见下 |
 
-- node = `{ id, lat, lng, label, stageId, address? }`：`lat` 在 -90..90，
-  `lng` 在 -180..180；`stageId` 可为空（装饰点），非空时必须存在。
-- path = `{ id, nodes: [nodeId...] }`：地理线路，引用的 nodeId 必须存在。
-  `paths` 是地图上的线，**不是**剧情预设路线；剧情预设路线见 `routes/*.json`（§10）。
-- 引擎只校验：id 唯一、经纬度范围、`stageId` 存在或为空、线路引用的 nodeId 存在。
-  投影方式（墨卡托 / 等距 / 其它）由渲染端决定，不进契约。
+- node = `{ id, label, x, y, stageId, address? }`：`x` / `y` 是**图上像素坐标**，
+  必须落在 `0..width` / `0..height`；`stageId` 可为空（装饰点），非空时必须存在。
+  `address` 是可选透传字段，引擎不解释。
+- path = `{ id, name?, nodes: [nodeId...] }`：地图上的连线，引用的 nodeId 必须存在。
+  `paths` **不是**剧情预设路线；剧情预设路线见 `routes/*.json`（§10）。
+- 引擎只校验：顶层 `image` 非空、`width` / `height` > 0、节点 id 唯一、
+  `0≤x≤width`、`0≤y≤height`、`stageId` 存在或为空、连线引用的 nodeId 存在。
+- **不做投影、不解释缩放**：像素坐标直接对应底图像素，缩放由渲染端自行处理。
+- 底图来源：`basicInfo.json` 的 `map` 字段与本节的 `image` 是同一张底图的
+  两处声明；**两处都有时以 `map/map.json.image` 为准**。
 
 ### 11.1 flow/flow.json 剧情网格（v3，可选）
 
@@ -493,18 +499,21 @@
 }
 ```
 
-- 坐标是**整数网格 + layer**，不是地理经纬度；点击命中按格子算。
+- 坐标是**整数网格 + layer**，不是图片像素坐标、也不是经纬度；点击命中按格子算。
 - `stageId` 可为空（装饰节点）；非空时必须存在，否则自检报 `flow.nodeStage`。
-- 原整数网格地图内容已迁入本节，`map/map.json` 自 v3 起只表示地理地图。
+- 原整数网格地图内容已迁入本节，`map/map.json` 自 v3 起只表示图片地图。
 
 ---
 
 ## 12. 版本与兼容
 
 - v2：特效（§9）。
-- v3：时间条件（§3.3）、路线（§10）、地理地图（§11）、剧情网格（§11.1），
+- v3：时间条件（§3.3）、路线（§10）、图片地图（§11）、剧情网格（§11.1），
   全部为**可选**新增。v3 尚未发布；原 v3 的整数网格 `map/map.json` 已迁入
-  `flow/flow.json`，v3 的 `map/map.json` 只表示地理地图。
+  `flow/flow.json`，v3 的 `map/map.json` 只表示图片地图。
+- **v3 纠偏**：v3 曾短暂把 `map/map.json` 定义成地理经纬度版（`lat`/`lng`/`city`/
+  `zoom`/`center`），该定义**已作废**，统一为「作者提供的一张底图 + 图上像素坐标」。
+  引擎不再读、不再输出 `lat`/`lng`/`city`/`zoom`/`center`。
 - 老引擎遇到 v3 内容：未知字段与未知目录一律**静默忽略**，不报错，照常游玩。
 - 新引擎遇到老包：缺字段按默认值，不报错；老包没有 `flow/` 时按无网格处理；缺 `allowReplay` 按 `1`（允许回溯）处理。
 - `allowReplay` 是 v3 的整包开关：只允许整数 `0` / `1`，非法值按包格式错误处理，不静默吞掉。

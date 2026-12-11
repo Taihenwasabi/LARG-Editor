@@ -330,7 +330,7 @@
     "basic.allowReplay": "リプレイ許可（1/0）",
     "basic.publicKey": "公開鍵",
     "basic.artStyle": "アートスタイル",
-    "basic.map": "マップ画像",
+    "basic.map": "マップ底図",
     "basic.buttons": "ボタン座標",
     "basic.button.add": "ボタン追加",
     "basic.button.id": "ID",

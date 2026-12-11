@@ -330,7 +330,7 @@
     "basic.allowReplay": "Allow Replay (1/0)",
     "basic.publicKey": "Public Key",
     "basic.artStyle": "Art Style",
-    "basic.map": "Map Image",
+    "basic.map": "Map Base Image",
     "basic.buttons": "Button Coordinates",
     "basic.button.add": "Add Button",
     "basic.button.id": "ID",

@@ -1,32 +1,18 @@
-/// 地理地图模型。
+/// 图片地图模型（底图 + 图上像素坐标）。
 library;
-
-class MapCenter {
-  final double lat;
-  final double lng;
-
-  const MapCenter({this.lat = 0, this.lng = 0});
-
-  factory MapCenter.fromJson(Map<String, dynamic> json) => MapCenter(
-    lat: (json['lat'] as num?)?.toDouble() ?? 0,
-    lng: (json['lng'] as num?)?.toDouble() ?? 0,
-  );
-
-  Map<String, dynamic> toJson() => {'lat': lat, 'lng': lng};
-}
 
 class MapNode {
   final String id;
-  final double lat;
-  final double lng;
   final String label;
+  final double x;
+  final double y;
   final String stageId;
   final String address;
 
   const MapNode({
     required this.id,
-    required this.lat,
-    required this.lng,
+    required this.x,
+    required this.y,
     this.label = '',
     this.stageId = '',
     this.address = '',
@@ -34,18 +20,18 @@ class MapNode {
 
   factory MapNode.fromJson(Map<String, dynamic> json) => MapNode(
     id: (json['id'] ?? '').toString(),
-    lat: (json['lat'] as num?)?.toDouble() ?? 0,
-    lng: (json['lng'] as num?)?.toDouble() ?? 0,
     label: (json['label'] ?? '').toString(),
+    x: (json['x'] as num?)?.toDouble() ?? 0,
+    y: (json['y'] as num?)?.toDouble() ?? 0,
     stageId: (json['stageId'] ?? '').toString(),
     address: (json['address'] ?? '').toString(),
   );
 
   Map<String, dynamic> toJson() => {
     'id': id,
-    'lat': lat,
-    'lng': lng,
     'label': label,
+    'x': x,
+    'y': y,
     'stageId': stageId,
     if (address.isNotEmpty) 'address': address,
   };
@@ -53,12 +39,14 @@ class MapNode {
 
 class MapPath {
   final String id;
+  final String name;
   final List<String> nodes;
 
-  const MapPath({required this.id, this.nodes = const []});
+  const MapPath({required this.id, this.name = '', this.nodes = const []});
 
   factory MapPath.fromJson(Map<String, dynamic> json) => MapPath(
     id: (json['id'] ?? '').toString(),
+    name: (json['name'] ?? '').toString(),
     nodes: [
       if (json['nodes'] is List)
         for (final e in json['nodes'] as List)
@@ -66,20 +54,24 @@ class MapPath {
     ],
   );
 
-  Map<String, dynamic> toJson() => {'id': id, 'nodes': nodes};
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    if (name.isNotEmpty) 'name': name,
+    'nodes': nodes,
+  };
 }
 
 class PackageMap {
-  final String city;
-  final double zoom;
-  final MapCenter center;
+  final String image;
+  final double width;
+  final double height;
   final List<MapNode> nodes;
   final List<MapPath> paths;
 
   const PackageMap({
-    this.city = '',
-    this.zoom = 0,
-    this.center = const MapCenter(),
+    this.image = '',
+    this.width = 0,
+    this.height = 0,
     this.nodes = const [],
     this.paths = const [],
   });
@@ -91,13 +83,10 @@ class PackageMap {
   factory PackageMap.fromJson(Map<String, dynamic> json) {
     final rawNodes = json['nodes'];
     final rawPaths = json['paths'];
-    final rawCenter = json['center'];
     return PackageMap(
-      city: (json['city'] ?? '').toString(),
-      zoom: (json['zoom'] as num?)?.toDouble() ?? 0,
-      center: rawCenter is Map
-          ? MapCenter.fromJson(Map<String, dynamic>.from(rawCenter))
-          : const MapCenter(),
+      image: (json['image'] ?? '').toString(),
+      width: (json['width'] as num?)?.toDouble() ?? 0,
+      height: (json['height'] as num?)?.toDouble() ?? 0,
       nodes: [
         if (rawNodes is List)
           for (final e in rawNodes)
@@ -112,9 +101,9 @@ class PackageMap {
   }
 
   Map<String, dynamic> toJson() => {
-    'city': city,
-    'zoom': zoom,
-    'center': center.toJson(),
+    'image': image,
+    'width': width,
+    'height': height,
     'nodes': [for (final n in nodes) n.toJson()],
     'paths': [for (final p in paths) p.toJson()],
   };

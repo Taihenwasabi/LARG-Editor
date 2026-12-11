@@ -1,13 +1,13 @@
 {
-  "city": "上海",
-  "zoom": 13,
-  "center": { "lat": 31.2304, "lng": 121.4737 },
+  "image": "assets/picture/map.png",
+  "width": 800,
+  "height": 600,
   "nodes": [
-    { "id": "n1", "lat": 31.2304, "lng": 121.4737, "label": "启程", "stageId": "s1", "address": "外滩 1 号" },
-    { "id": "n2", "lat": 31.2359, "lng": 121.4802, "label": "岔路", "stageId": "s2", "address": "南京东路" },
-    { "id": "n3", "lat": 31.2397, "lng": 121.4901, "label": "结局", "stageId": "s3", "address": "人民广场" }
+    { "id": "n1", "label": "启程", "x": 220, "y": 180, "stageId": "s1", "address": "林间小径" },
+    { "id": "n2", "label": "岔路", "x": 560, "y": 180, "stageId": "s2", "address": "溪边路口" },
+    { "id": "n3", "label": "结局", "x": 560, "y": 430, "stageId": "s3", "address": "藏宝洞口" }
   ],
   "paths": [
-    { "id": "walk", "nodes": ["n1", "n2", "n3"] }
+    { "id": "walk", "name": "寻宝主路", "nodes": ["n1", "n2", "n3"] }
   ]
 }

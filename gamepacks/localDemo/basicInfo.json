@@ -12,5 +12,6 @@
   "ageAppropriateness": "3+",
   "PublicKey": "",
   "artStyle": "greenPark",
-  "points": "宝石"
+  "points": "宝石",
+  "map": "assets/picture/map.png"
 }

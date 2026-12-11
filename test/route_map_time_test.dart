@@ -84,23 +84,24 @@ void main() {
     });
   });
 
-  group('地理地图解析与校验', () {
+  group('图片地图解析与校验', () {
     test('解析 map/map.json', () {
       final source = _src({
         'basicInfo.json': _manifest,
         'stage/1.json': _stage('s1'),
         'map/map.json': '''
-{"city":"上海","zoom":13,"center":{"lat":31.2,"lng":121.4},
- "nodes":[{"id":"n1","lat":31.2,"lng":121.4,"label":"启程","stageId":"s1","address":"外滩"}],
- "paths":[{"id":"walk","nodes":["n1"]}]}''',
+{"image":"assets/picture/map.png","width":800,"height":600,
+ "nodes":[{"id":"n1","label":"启程","x":120,"y":240,"stageId":"s1","address":"外滩"}],
+ "paths":[{"id":"walk","name":"主路","nodes":["n1"]}]}''',
       });
       final pkg = PackageLoader(source: source).load('p');
-      expect(pkg.map.city, '上海');
-      expect(pkg.map.zoom, 13);
-      expect(pkg.map.center.lat, 31.2);
-      expect(pkg.map.nodes.single.lat, 31.2);
-      expect(pkg.map.nodes.single.lng, 121.4);
+      expect(pkg.map.image, 'assets/picture/map.png');
+      expect(pkg.map.width, 800);
+      expect(pkg.map.height, 600);
+      expect(pkg.map.nodes.single.x, 120);
+      expect(pkg.map.nodes.single.y, 240);
       expect(pkg.map.nodes.single.address, '外滩');
+      expect(pkg.map.paths.single.name, '主路');
       expect(pkg.map.paths.single.nodes, ['n1']);
     });
 
@@ -118,19 +119,21 @@ void main() {
         'basicInfo.json': _manifest,
         'stage/1.json': _stage('s1'),
         'map/map.json':
-            '{"nodes":[{"id":"n1","lat":31.2,"lng":121.4,"stageId":"ghost"}]}',
+            '{"image":"assets/picture/map.png","width":800,"height":600,'
+            '"nodes":[{"id":"n1","x":10,"y":20,"stageId":"ghost"}]}',
       });
       final pkg = PackageLoader(source: source).load('p');
       expect(
         PackDoctor.inspect(pkg).issues.map((i) => i.code),
-        contains('geo.nodeStage'),
+        contains('map.nodeStage'),
       );
     });
 
-    test('非法经纬度抛格式错误', () {
+    test('缺 image 或尺寸非法抛格式错误', () {
       for (final bad in [
-        '{"nodes":[{"id":"n1","lat":91,"lng":0,"stageId":""}]}',
-        '{"nodes":[{"id":"n1","lat":0,"lng":-181,"stageId":""}]}',
+        '{"width":800,"height":600,"nodes":[]}',
+        '{"image":"assets/picture/map.png","width":0,"height":600,"nodes":[]}',
+        '{"image":"assets/picture/map.png","width":800,"height":0,"nodes":[]}',
       ]) {
         final source = _src({
           'basicInfo.json': _manifest,
@@ -140,24 +143,66 @@ void main() {
         expect(
           () => PackageLoader(source: source).load('p'),
           throwsA(isA<PackageFormatException>()),
+          reason: bad,
         );
       }
     });
 
-    test('重复 id 与断链线路会被自检报出', () {
+    test('像素坐标越界抛格式错误', () {
+      for (final bad in [
+        '{"image":"a.png","width":800,"height":600,'
+            '"nodes":[{"id":"n1","x":801,"y":10}]}',
+        '{"image":"a.png","width":800,"height":600,'
+            '"nodes":[{"id":"n1","x":10,"y":601}]}',
+        '{"image":"a.png","width":800,"height":600,'
+            '"nodes":[{"id":"n1","x":-1,"y":10}]}',
+      ]) {
+        final source = _src({
+          'basicInfo.json': _manifest,
+          'stage/1.json': _stage('s1'),
+          'map/map.json': bad,
+        });
+        expect(
+          () => PackageLoader(source: source).load('p'),
+          throwsA(isA<PackageFormatException>()),
+          reason: bad,
+        );
+      }
+    });
+
+    test('重复 id 与断链连线抛格式错误', () {
+      for (final bad in [
+        '{"image":"a.png","width":800,"height":600,'
+            '"nodes":[{"id":"n1","x":10,"y":10},{"id":"n1","x":20,"y":20}]}',
+        '{"image":"a.png","width":800,"height":600,"nodes":[{"id":"n1","x":10,"y":10}],'
+            '"paths":[{"id":"walk","nodes":["ghost"]}]}',
+      ]) {
+        final source = _src({
+          'basicInfo.json': _manifest,
+          'stage/1.json': _stage('s1'),
+          'map/map.json': bad,
+        });
+        expect(
+          () => PackageLoader(source: source).load('p'),
+          throwsA(isA<PackageFormatException>()),
+          reason: bad,
+        );
+      }
+    });
+
+    test('底图文件不存在会被自检报出', () {
       final source = _src({
         'basicInfo.json': _manifest,
         'stage/1.json': _stage('s1'),
-        'map/map.json': '''
-{"nodes":[{"id":"n1","lat":0,"lng":0,"stageId":"s1"},
-          {"id":"n1","lat":1,"lng":1,"stageId":""}],
- "paths":[{"id":"walk","nodes":["ghost"]}]}''',
+        'map/map.json':
+            '{"image":"assets/picture/ghost.png","width":800,"height":600,'
+            '"nodes":[{"id":"n1","x":10,"y":20,"stageId":"s1"}]}',
       });
-      final codes = PackDoctor.inspect(
-        PackageLoader(source: source).load('p'),
-      ).issues.map((i) => i.code);
-      expect(codes, contains('geo.nodeDup'));
-      expect(codes, contains('geo.pathNode'));
+      final pkg = PackageLoader(source: source).load('p');
+      expect(
+        PackDoctor.inspect(pkg).issues.map((i) => i.code),
+        contains('map.imagePath'),
+      );
     });
   });
 

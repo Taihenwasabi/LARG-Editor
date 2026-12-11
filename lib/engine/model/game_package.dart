@@ -61,6 +61,10 @@ class GamePackage {
   /// 物品 id → 显示名；未声明时原样返回 id（保证不崩、且拼错可见）。
   String itemName(String id) => items[id]?.name ?? id;
 
+  /// 地图底图路径：`map/map.json.image` 优先，其次 `basicInfo.map`。
+  String get mapImage =>
+      map.image.trim().isNotEmpty ? map.image : manifest.mapImage;
+
   /// 依据 id 查找关卡。
   Stage? stageById(String id) {
     for (final s in stages) {

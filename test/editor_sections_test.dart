@@ -16,11 +16,11 @@ const _routesText = '''{
 ''';
 
 const _mapText = '''{
-  "city": "测试城",
-  "zoom": 12,
-  "center": { "lat": 31.2304, "lng": 121.4737 },
+  "image": "assets/picture/map.png",
+  "width": 1024,
+  "height": 768,
   "nodes": [
-    { "id": "n1", "lat": 31.2304, "lng": 121.4737, "label": "启程", "stageId": "s1" }
+    { "id": "n1", "label": "启程", "x": 128, "y": 256, "stageId": "s1" }
   ],
   "paths": [
     { "id": "walk", "nodes": ["n1"] }
@@ -99,8 +99,9 @@ void main() {
       ..useSource(MemoryPackageSource(root: 'memory', files: {'secpack': files}));
     final loaded = engine.load(engine.listPackages().single);
     expect(loaded.routes.keys, contains('main'));
-    expect(loaded.map.city, '测试城');
+    expect(loaded.map.image, 'assets/picture/map.png');
     expect(loaded.map.nodes.single.id, 'n1');
+    expect(loaded.map.nodes.single.x, 128);
     expect(loaded.flow.nodes.single.x, 1);
   });
 

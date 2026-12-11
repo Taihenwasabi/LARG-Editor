@@ -72,6 +72,7 @@ String dispatch(String inputJson) {
             'stages': pack.stages.length,
             'gameName': pack.manifest.gameName,
             'allowReplay': pack.manifest.allowReplay,
+            'mapImage': pack.mapImage,
             'routes': [
               for (final r in pack.routes.values)
                 {
@@ -108,7 +109,10 @@ String dispatch(String inputJson) {
 
       case 'map':
         final pkg = store.pack;
-        return _ok({'map': pkg == null || pkg.map.isEmpty ? null : pkg.map.toJson()});
+        return _ok({
+          'map': pkg == null || pkg.map.isEmpty ? null : pkg.map.toJson(),
+          'mapImage': pkg?.mapImage ?? '',
+        });
 
       case 'flow':
         final pkg = store.pack;
