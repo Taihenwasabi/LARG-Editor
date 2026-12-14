@@ -1,0 +1,252 @@
+LARG Editor 更新日志
+====================
+规矩：每次改仓库都追加一条，最新的在最上面。只记「改了什么、为什么」，
+不记过程流水账。涉及小程序时，附「小程序如何改」。
+
+----------------------------------------------------------------
+2026-12-06  编辑器保住 v3 可选节（routes/map/flow）
+----------------------------------------------------------------
+来源：续单发现编辑器导入把 routes/map/flow 落进 importedMedia、导出直接丢弃，
+C3 定的地理地图与剧情网格在编辑器里存不住也导不出。
+  - EditablePack 新增 sections（相对路径 → 原始 JSON 文本），导入时原样读入，
+    不进 importedMedia；草稿往返也保留
+  - toFiles/toArchiveEntries 原样写回；网页版导出 payload 经 files 带上三节
+  - 新增 test/editor_sections_test.dart：zip 导入→导出→再导入三节逐字一致，
+    并验证引擎能读出、网页 payload 含三节且不混进 media
+
+----------------------------------------------------------------
+2026-12-06  AI 桥错误码统一
+----------------------------------------------------------------
+来源：续单发现 aiPrepare 硬编码 AI_NOT_CONFIGURED 与 aiConsume 生成器
+AI_NOTCONFIGURED 不一致，largxk 锁库无法稳定映射。
+  - bridge_protocol.dart 增加 AiFailure → 错误码显式 map 与 aiFailureCode()，
+    两条路径统一取映射，不再用 .name.toUpperCase()
+  - 最终码：AI_NOT_CONFIGURED / AI_TIMEOUT / AI_RATELIMITED / AI_AUTHFAILED /
+    AI_SERVERERROR / AI_MALFORMEDRESPONSE / AI_REJECTEDBYPOLICY / AI_UNKNOWN
+  - 桥测试补映射全量与两条路径断言；smoke 补「未配置」断言
+  - 重建小程序产物并跑全量核验
+
+----------------------------------------------------------------
+2026-12-06  C1 契约修正 + C3 E8 地图/剧情网格分流
+----------------------------------------------------------------
+来源：用户裁决 C1/C2/C3 均允许，第一助手在 C3 选 C 方案。
+一、契约（PACK_FORMAT v3）
+  - 行为基准改为 LARG_Editor Dart 引擎唯一；quq1 / largxk / 导出网页 / 3DS
+    只调用或照抄，不另立标准
+  - map/map.json 改回地理地图：city / zoom / center{lat,lng} / nodes[] /
+    paths[]；node 带经纬度、label、stageId、address?；path 用 nodeId 引用，
+    不与 routes/*.json 混用
+  - 原整数网格 + layer 迁入新的可选节 flow/flow.json
+  - v3 尚未发布；老引擎遇未知字段静默忽略
+二、引擎
+  - 新增 FlowNode / PackageFlow、FlowParser；GamePackage 带 flow
+  - MapParser 校验经纬度范围，非法坐标抛 PackageFormatException
+  - PackDoctor 新增 geo.coordRange / geo.nodeStage / geo.nodeDup /
+    geo.pathNode / flow.nodeStage
+  - 桥协议从 tool/miniprogram_bridge.dart 拆到 lib/engine/bridge_protocol.dart，
+    便于 Dart 测试直接覆盖；tool 入口只挂 JS
+三、小程序产物 op 变化
+  - map op 改返回地理地图；新增 flow op 返回网格剧情图；load 同时带出 map/flow
+  - 18 个 op：load/advance/visible/choose/line/stage/state/save/restore/
+    random/now/routes/map/followRoute/aiPrepare/aiConsume/syncPlan/flow
+  - 错误码不变
+四、示例包
+  - localDemo 的 map/map.json 迁为地理地图，旧网格内容存到 flow/flow.json
+  - 自检与冒烟测试覆盖 geo/flow 解析、校验和桥 op
+
+----------------------------------------------------------------
+2026-12-05  路线 / 地图 / 时间条件（E4/E5/E2）落地
+----------------------------------------------------------------
+按裁定：路线只做 A（预设路径）；地图用整数网格 + layer，用途是在小程序里
+显示 2.5D 地图让玩家好点；时间条件按词表，不用自由表达式；随机已上一轮做完。
+
+一、引擎新增
+  1. 预设路线 `routes/*.json`（model/route.dart + parse/route_parser.dart）
+     - 字段：id / name / nodes[] / summary / difficulty
+     - 校验：节点存在；相邻两跳之间必须有真实选项相连
+     - 跟随路线时只显示能接上下一跳的选项；接不上标记 routeBroken 并回退到
+       全部选项，不卡死玩家
+     - 路线跟随状态随存档保存（routeId / routeIndex）
+  2. 地图 `map/map.json`（model/package_map.dart + parse/map_parser.dart）
+     - 节点：id / x / y / layer / stageId / label；整数网格
+     - 引擎只校验引用，不解释坐标；不能画图的一端直接忽略
+  3. 时间条件（ConditionEvaluator + SessionRunner.now）
+     - `time.window:22:00-06:00`（支持跨夜）
+     - `date.after:YYYY-MM-DD` / `date.before:YYYY-MM-DD`（before 为严格早于）
+     - `weekday:sat,sun`（也接受 1..7 与中文单字）
+     - 没注入时间时时间条件判不成立；判定时间随存档记 `evalAt`
+     - 自动试玩对时间条件按「可能成立」处理，避免把夜间分支误报成死路
+  4. 存档 v2 扩展：routeId / routeIndex / evalAt（旧存档按缺省值读）
+  5. 自检新增：route.missingStage / route.brokenEdge / map.nodeStage /
+     map.nodeDup / map.nodeId
+
+二、桥与产物
+  - 新增 op：routes / map / followRoute / now
+  - load 现返回 routes 与 map
+  - state 快照增加 routeId / routeIndex / routeBroken
+  - 所有 op 都可带 `now`（毫秒时间戳），用于时间条件
+  - 产物重建：dist/miniprogram/engine.js 133.7 KB
+  - 冒烟测试扩充：路线、地图、时间注入、存档读档、错误码，SMOKE PASS
+
+三、示例包
+  - gamepacks/localDemo 新增 routes/mainline.json 与 map/map.json
+    （三节点一条主线），桌面端与小程序共用同一份示例
+
+四、契约
+  - PACK_FORMAT 升 v3：§3.3 时间条件、§10 路线、§11 地图、§12 版本与兼容
+  - 明确 v3 全为可选新增，老引擎忽略未知目录/字段照常游玩
+
+五、验证
+  - flutter analyze 零问题
+  - flutter test 152 项全过（新增 19 项路线/地图/时间测试）
+  - dart run tool/verify_engine.dart 2/2 包通过
+  - 产物冒烟 SMOKE PASS
+
+六、小程序如何改（largxk 侧）
+  1. 重新取产物（CI artifact `larg-engine-js` 或 npm 包），替换
+     `miniprogram/engine/engine.js`；桥全局名仍是 `__LARG_HANDLER__`。
+  2. 路线：
+     - 删除 `utils/routes.js` 里的硬编码路线，改为 `load` 返回的 `routes`，
+       或单独调 `{op:'routes'}`。
+     - 点「预览路线」时先调 `{op:'followRoute', routeId}`，再按普通播放流程走；
+       此时 `visible` 只会返回能接上路线的那一个选项。
+     - `state.routeBroken` 为 true 时说明这条路写断了，界面给「自由游玩」降级。
+  3. 地图：
+     - 用 `load` 返回的 `map`（或 `{op:'map'}`）替代内置坐标；
+       字段 `x/y/layer` 是格子坐标，等距投影公式沿用你们现有实现。
+     - `stageId` 可直接用于「点节点进那关」。
+  4. 时间条件：
+     - 每次调用都带 `now`（毫秒），建议在 `advance` / `choose` / `state` 里统一带；
+       不带 `now` 时，带时间门的选项不会出现。
+     - 不要再在页面里自己判断时间。
+  5. 存档：新增字段 routeId / routeIndex / evalAt 必须一起原样存取，
+     否则读档后路线状态和时间回放会丢。
+  6. 自检：如果你们有内置的包检查，新增的五个 code 建议直接展示。
+
+七、仍未做
+  - E7 云存档（等后端）
+  - AI 中转（标注「功能暂未开放」，未接）
+
+----------------------------------------------------------------
+2026-12-05  引擎状态边界收口 + 主仓库产出小程序 JS 产物
+----------------------------------------------------------------
+按裁定：LARG_Editor 为主仓库，largxk 只依赖发布产物，不再拷贝源码。
+
+一、引擎改动
+  1. 包来源拆开：`source/package_source.dart` 只留接口（不引 dart:io），
+     文件系统实现移到 `source/filesystem_package_source.dart`。
+     这是能编译成 JS 的前提。
+  2. 修「读完台词且本关无选项 = 结局」：新增 `atEnding`，
+     `advance()` 到末尾自动置 ended，`atChoices` 不再把空选项关卡当成选项。
+     （此前界面会停在既无选项也无结局的状态；小程序侧曾自行补过，现已回流。）
+  3. 状态边界正式化：
+     - `SessionSnapshot`：位置 + 积分 + 已通过项 + 随机状态
+     - `SessionRunner.snapshot() / restore(snapshot) / fromSave(pack, save)`
+     - 桥与页面不再直接写 `state.*`
+  4. 可复现随机：`EngineRandom`（xorshift32），状态与抽取次数可序列化。
+  5. 存档 v2：新增 score / rngState / drawCount / slotId / label / createdAt；
+     旧存档（无这些字段）按缺省值读，不报错。
+  6. 存档槽位策略 `SaveSlots`：手动 20 个 + 自动 5 个，自动槽只淘汰自动槽。
+
+二、产物化（主仓库自己出小程序用的 JS）
+  - 新增 `tool/miniprogram_bridge.dart`：JSON 进 / JSON 出，
+    op：load / advance / visible / choose / line / stage / save / restore /
+    random / state。失败返回 `code` 枚举 + `reason`。
+  - 新增 `tool/build_miniprogram_engine.js`：
+    `dart compile js -O2` + globalThis shim → `dist/miniprogram/engine.js`。
+  - 新增 `tool/smoke_miniprogram_engine.js`：在 Node 里跑完整流程
+    （加载→推进→选项→存档→读档→错误码），已验证通过。
+  - 产物体积 120.7 KB（预算 300 KB）。
+  - CI 增加：构建产物 + 冒烟 + 上传 artifact `larg-engine-js`。
+
+三、验证
+  - flutter analyze 零问题
+  - flutter test 133 项全过（新增 13 项状态边界测试）
+  - 产物冒烟 SMOKE PASS
+
+四、小程序如何改（largxk 侧必须做的）
+  1. 删掉 `largxk/engine` 整份源码拷贝。
+     改为使用主仓库产物：CI 下载 artifact `larg-engine-js`，
+     或主仓库发布 npm 包后 `require`。
+     `miniprogram/engine/engine.js` 替换为产物文件即可，桥的全局名不变
+     （`__LARG_HANDLER__`）。
+  2. 删除 largxk 里的 `_atEnding` 补丁与 `filesystem_package_source` 自维护版本。
+  3. 页面判断结局：改用返回的 `atEnding`（或 `ended`），
+     不要再自己用「行号 >= 总行数」推断。
+  4. 存档：`save` 返回的 `save` 对象**原样存储**，不要再逐字段拼；
+     `restore` 传 `{op:'restore', save: <该对象>}`。
+     新增字段 score / rngState / drawCount 必须一起存，否则续玩丢积分、
+     随机序列接不上。
+  5. 自动存档：进入关卡时调用一次 `save`，slotId 用 `auto1..auto5`；
+     落盘用异步写，**不要**在每句台词都存。槽位淘汰交给 `SaveSlots` 规则
+     （自动槽不会挤掉手动槽）。
+  6. 错误处理：按 `code` 分支（PACK_INVALID / NOT_LOADED / BAD_OP /
+     OPTION_GONE / SAVE_STAGE_MISSING / INTERNAL），`reason` 只用于展示。
+  7. 想用随机：调用 `random` op，不要用 Math.random；结果会随存档一起
+     带回，保证读档后续得上。
+  8. 不要再直接改 engine 目录：任何引擎改动一律走主仓库。
+
+五、本轮未做（下一轮）
+  - E4 路线（A：预设路径）数据格式
+  - E5 3D 地图坐标（可选扩展节）
+  - E2 时间条件（时间词表）
+  - 这三项语义要先定，避免与 checkpoint/condition 重叠。
+
+----------------------------------------------------------------
+2026-12-06  目录整理 + AI/云存档接口 + 安全加固
+----------------------------------------------------------------
+一、目录
+  - 规划/待办/验收/日志/评审等文档全部移入本地 ignore1/，并 gitignore；
+    仓库只保留对外文档（README / PACK_FORMAT / CHANGELOG / SECURITY / NOTICE / LICENSE）
+  - AGENTS.md 更新：说明 ignore1 的用途；并把「没有后端」改为
+    「引擎不联网，服务端能力由宿主实现，引擎只定义接口」
+
+二、引擎新增（不依赖后端，留接口）
+  1. AI 两段式：lib/engine/ai/{ai_types,ai_prompt,verdict_guard,ai_judge}.dart
+     - prepare() 产出 url/headers/body；consume() 校验响应
+     - VerdictGuard：decision 枚举（pass/fail/needsMoreEvidence/unsupported）、
+       分支白名单、置信度阈值、安全标记、越权动作拦截
+     - 失败分层：notConfigured/timeout/rateLimited/authFailed/serverError/
+       malformedResponse/rejectedByPolicy
+     - token 一次性、上限 16、TTL 120s（防重放）
+     - AI 检查点在 SessionRunner.choose 里必须 aiPassed=true 才发奖
+  2. 云存档策略：lib/engine/save_sync.dart
+     - RemoteSaveEnvelope + SaveSync.plan → push / pull / merge / none
+     - 按 slotId 合并、同槽取 savedAt 更新者；网络由宿主实现
+  3. 存档 v2 再扩：routeId / routeIndex / evalAt
+
+三、桥新增 op
+  aiPrepare / aiConsume / syncPlan；choose 支持 aiPassed；
+  单次入参上限 2MB（INPUT_TOO_LARGE）
+
+四、安全加固（详见 ignore1/安全审计.md）
+  - zip 解压前按声明大小预检（防解压炸弹先进内存）
+  - 路径清洗补强：控制字符/NUL、Windows 保留名（去扩展名判断）、
+    超长段(>120)、超长总路径(>800)
+  - 桥入参 2MB 上限
+  - 新增 tool/check_engine_purity.dart + CI 步骤：引擎内出现 dart:io/Flutter 即失败
+  - SECURITY.md 重写：两段式原理、密钥处理、防护清单、可接受风险
+
+五、验证
+  - analyze 零问题；测试 186 项全过（新增 26 AI/同步 + 8 安全加固）
+  - 引擎纯度检查通过（41 文件）
+  - 产物 148.6 KB，冒烟 SMOKE PASS（含 AI 两段式与云存档决策）
+
+六、小程序如何改（largxk 侧）
+  1. AI 裁判改为两段式，不再自己拼提示词：
+     a. 调 {op:'aiPrepare', checkId, question, answer, evidence[], config{baseUrl,model,apiKey,timeoutMs,maxTokens}, allowedBranchIds[], now}
+        → 返回 {token, request:{method,url,headers,body,timeoutMs}}
+     b. 宿主用自己的 HTTP 发 request（headers 里含 key，**不要打印**）
+     c. 调 {op:'aiConsume', token, statusCode, body} → {verdict:{decision,confidence,...}}
+        ｜失败返回 code=AI_TIMEOUT / AI_RATELIMITED / AI_AUTHFAILED /
+          AI_SERVERERROR / AI_MALFORMEDRESPONSE
+     d. verdict.decision==='pass' 时再调 {op:'choose', index, aiPassed:true}
+  2. 云存档：本地槽位数组 + 云端信封调 {op:'syncPlan', packageId, localSlots[], remote}
+     按返回的 plan.action 决定 push/pull/merge；HTTP 由你们自己做。
+  3. choose 对 AI 检查点现在强制要求 aiPassed:true，不带会被拒（这是有意的）。
+  4. 超大入参会被拒（INPUT_TOO_LARGE），别把整包塞进一次调用。
+
+七、仍未做
+  - 宿主侧真实 HTTP 实现（属于 App/小程序，不在引擎）
+  - UGC 上传与内容审核（属于后端，见安全审计「后续建议」）
+
